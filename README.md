@@ -3,7 +3,7 @@
 A mod for Slay the Spire 2 that adds a public room list to multiplayer: open a room, find one, join it.
 
 **To play, subscribe on the [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3856956697).**
-This repository is for reading the code and building it yourself.
+This repository has the source code.
 
 - Room list with search, filters and pages, quick join, six-character room codes
 - Matches your gameplay mods to a room's before you join
@@ -35,8 +35,9 @@ To try your build, copy `dist\SpireLounge` and the two license texts named in [N
 
 - `src/SpireLounge.Core` has the logic with no game or Godot types, and the tests cover it. `src/SpireLounge` is the
   part inside the game.
-- Each commit is one released version. The work itself happens in a private repository, so comments mention things that
-  are not here: issue numbers (`#123`), test runs (`test-045`), a design doc and an autotest kit.
+- Each released version is one commit. Merged pull requests stand between them and are part of the next version.
+- The daily work happens in a private repository, so comments mention things that are not here: test runs (`test-045`), a
+  design doc, an autotest kit. A number like `#123` in a comment is an issue there, not one of this repository.
 - The code was written with a lot of help from AI.
 
 ## License
@@ -44,19 +45,19 @@ To try your build, copy `dist\SpireLounge` and the two license texts named in [N
 The code is under the [MIT License](LICENSE). The name and the art are not: see [NOTICE.md](NOTICE.md), which also lists
 the parts made by others. This is a fan-made mod, not affiliated with Mega Crit.
 
-## Contact
+## Issues and pull requests
 
-Questions and bug reports go to the comments on the Workshop page. Issues and pull requests are not taken here. Forks are welcome.
+Bug reports, ideas and pull requests are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). Questions about playing can also go
+to the comments on the Workshop page.
 
 ---
 
 ## 한국어
 
 Slay the Spire 2 멀티플레이에 공개 방 목록을 더하는 모드입니다. 플레이하려면
-[창작마당](https://steamcommunity.com/sharedfiles/filedetails/?id=3856956697)에서 구독하세요. 이 저장소는 코드를 읽거나
-직접 빌드하는 곳입니다.
+[창작마당](https://steamcommunity.com/sharedfiles/filedetails/?id=3856956697)에서 구독하세요. 이 저장소에는 소스 코드가 있습니다.
 
 - 빌드: Windows에 게임(Steam)과 .NET 9 SDK를 설치하고 위의 명령을 실행합니다. 결과는 `dist\SpireLounge\`에 생깁니다.
 - 라이선스: 코드는 MIT입니다. 이름과 그림은 MIT가 아닙니다. 고쳐서 배포할 때는 다른 이름과 다른 그림을 쓰세요([NOTICE.md](NOTICE.md)).
 - 코드는 AI의 도움을 많이 받아 만들었습니다.
-- 문의: 창작마당 댓글
+- 버그 신고 · 제안(이슈)과 PR을 받습니다([CONTRIBUTING.md](CONTRIBUTING.md)). 플레이 문의는 창작마당 댓글로도 됩니다.

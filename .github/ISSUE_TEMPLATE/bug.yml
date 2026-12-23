@@ -1,0 +1,42 @@
+name: Bug report
+description: Something in the Lounge doesn't work
+labels: [bug]
+body:
+  - type: input
+    id: lounge
+    attributes:
+      label: Spire Lounge version
+      description: 'It is in the log too: "[SpireLounge] loaded ..."'
+    validations:
+      required: true
+  - type: input
+    id: game
+    attributes:
+      label: Game version
+      placeholder: v0.111.1
+    validations:
+      required: true
+  - type: dropdown
+    id: branch
+    attributes:
+      label: Game branch
+      options:
+        - Public
+        - Beta
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What did you do, and what happened?
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log (optional)
+      description: |
+        **Before you paste it, remove every Steam ID (17 digits starting with 7656119: the log has yours and other players') and every name, your user name in the folder paths too.** Everyone can read this issue.
+
+        `godot.log` is from the last time the game ran. Windows: `%APPDATA%\SlayTheSpire2\logs`, macOS: `~/Library/Application Support/SlayTheSpire2/logs`
+      render: text
