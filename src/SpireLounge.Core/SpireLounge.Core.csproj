@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Pure C# part of Spire Lounge: lobby-data protocol, validation and join checks.
+    No Godot, Harmony, Steamworks or game references, so it is unit-testable and could move
+    into the game as-is (design doc §8, §10).
+    The mod compiles these sources into its own DLL (the game loads one DLL per mod).
+  -->
+  <PropertyGroup>
+    <RootNamespace>SpireLounge.Core</RootNamespace>
+    <AssemblyName>SpireLounge.Core</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="SpireLounge.Core.Tests" />
+  </ItemGroup>
+
+</Project>

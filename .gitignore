@@ -1,0 +1,9 @@
+.tools/
+.tmp/
+.refs/
+bin/
+obj/
+dist/
+.vs/
+.vscode/
+*.user

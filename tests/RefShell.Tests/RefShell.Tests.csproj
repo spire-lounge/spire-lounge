@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Tests for the API shell maker (tools/refshell/Core, #126). They strip this test assembly itself, in memory. -->
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.12.0" />
+    <PackageReference Include="xunit" Version="2.9.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\..\tools\refshell\Core\**\*.cs" LinkBase="Core" />
+    <!-- A resource for the shell to zero. -->
+    <EmbeddedResource Include="Fixture\resource.txt" LogicalName="RefShell.Tests.resource.txt" />
+  </ItemGroup>
+
+</Project>

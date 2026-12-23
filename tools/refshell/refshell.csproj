@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    API shells (#126): copies of the game's managed assemblies with every method body, embedded resource, string literal,
+    static data blob and debug record zeroed — names, signatures, fields and constants only, no game code. build.ps1
+    compiles the mod against the other Steam branch's shell, so one Workshop DLL is checked against both branches.
+    Run it with scripts/refs.ps1 (it writes .refs/, git-ignored — never commit or distribute a shell).
+    Core/ is pure (bytes in, bytes out) and unit-tested (tests/RefShell.Tests). Nothing but the BCL's
+    System.Reflection.Metadata: no third-party tool.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>refshell</AssemblyName>
+    <RootNamespace>RefShell</RootNamespace>
+    <!-- bin\Release\refshell.exe: scripts/refs.ps1 runs it from there. -->
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+  </PropertyGroup>
+
+</Project>

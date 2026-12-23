@@ -1,0 +1,51 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Spire Lounge — the mod the game loads (mods\SpireLounge\SpireLounge.dll + SpireLounge.json).
+    Game assemblies are referenced from the install folder and never copied to the output.
+    The pure Core sources are compiled in, because the game loads exactly one DLL per mod.
+  -->
+  <PropertyGroup>
+    <AssemblyName>SpireLounge</AssemblyName>
+    <RootNamespace>SpireLounge</RootNamespace>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+    <DistDir>$(MSBuildProjectDirectory)\..\..\dist\SpireLounge</DistDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\SpireLounge.Core\**\*.cs" Exclude="..\SpireLounge.Core\obj\**;..\SpireLounge.Core\bin\**" LinkBase="Core" />
+  </ItemGroup>
+
+  <!-- The [Lounge] button's picture (#60), read by UI/LoungeArt. The mod has no .pck, so it rides in the DLL.
+       Framed for the public game's Icon, frameless for the beta's portrait, which has its own frame (#177). -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\art\lounge-button.png" LogicalName="SpireLounge.Art.lounge-button.png" />
+    <EmbeddedResource Include="..\..\art\lounge-portrait.png" LogicalName="SpireLounge.Art.lounge-portrait.png" />
+    <!-- Country flags (#77), read by UI/Flags: one atlas and its index. art/flags/README.md. -->
+    <EmbeddedResource Include="..\..\art\flags\flags.png" LogicalName="SpireLounge.Art.flags.png" />
+    <EmbeddedResource Include="..\..\art\flags\flags.txt" LogicalName="SpireLounge.Art.flags.txt" />
+    <!-- Language and country names (#125, CLDR), read by Localization/Names. art/names/README.md. -->
+    <EmbeddedResource Include="..\..\art\names\names.tsv" LogicalName="SpireLounge.Art.names.tsv" />
+  </ItemGroup>
+
+  <!-- The autotest kit (#45, test Releases only) reads the Lounge's state and calls its join and open paths. -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="SpireLoungeTestKit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="sts2"><HintPath>$(Sts2DataDir)\sts2.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="GodotSharp"><HintPath>$(Sts2DataDir)\GodotSharp.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="0Harmony"><HintPath>$(Sts2DataDir)\0Harmony.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Steamworks.NET"><HintPath>$(Sts2DataDir)\Steamworks.NET.dll</HintPath><Private>false</Private></Reference>
+  </ItemGroup>
+
+  <!-- dist\SpireLounge\{SpireLounge.dll, SpireLounge.json}: copy this folder into the game's mods folder. -->
+  <Target Name="Dist" AfterTargets="Build" Condition="'$(Sts2RefCheck)' == ''">
+    <MakeDir Directories="$(DistDir)" />
+    <Copy SourceFiles="$(TargetPath);$(MSBuildProjectDirectory)\SpireLounge.json" DestinationFolder="$(DistDir)" />
+  </Target>
+
+</Project>

@@ -1,0 +1,32 @@
+<Project>
+  <!-- Shared by every project in this repository. -->
+  <PropertyGroup>
+    <!-- The game runs on .NET 9 (sts2.runtimeconfig.json), so everything targets net9.0. -->
+    <TargetFramework>net9.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <!-- No trace of the machine in a DLL that is handed out (#195): the source folder is written as /_/ (it named the
+         user's folder in the PDB path), and neither the version nor the PDB (its checksum is in the DLL) has the git
+         commit. So the same source gives the same DLL, byte for byte, in any folder. -->
+    <PathMap>$(MSBuildThisFileDirectory)=/_/</PathMap>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <EnableSourceLink>false</EnableSourceLink>
+    <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
+    <!-- The game's assemblies. build.ps1 passes the folder; a plain "dotnet build" takes the game in the STS2_GAME_DIR
+         environment variable, else in Steam's own folder. Or: dotnet build -p:Sts2DataDir="<game>\data_sts2_windows_x86_64" -->
+    <Sts2GameDir>$(STS2_GAME_DIR)</Sts2GameDir>
+    <Sts2GameDir Condition="'$(Sts2GameDir)' == '' and '$(OS)' == 'Windows_NT'">$([MSBuild]::GetRegistryValue('HKEY_CURRENT_USER\Software\Valve\Steam', 'SteamPath'))\steamapps\common\Slay the Spire 2</Sts2GameDir>
+    <Sts2DataDir Condition="'$(Sts2DataDir)' == ''">$(Sts2GameDir)\data_sts2_windows_x86_64</Sts2DataDir>
+  </PropertyGroup>
+  <!--
+    Compile-only check against an API shell (#126, build.ps1): -p:Sts2RefCheck=<branch> -p:Sts2DataDir=<shell folder>.
+    Output goes to obj\refcheck\<branch>\ and bin\refcheck\<branch>\, and the Dist targets skip it,
+    so dist\ always holds the build against the installed game.
+  -->
+  <PropertyGroup Condition="'$(Sts2RefCheck)' != ''">
+    <IntermediateOutputPath>obj\refcheck\$(Sts2RefCheck)\</IntermediateOutputPath>
+    <OutputPath>bin\refcheck\$(Sts2RefCheck)\</OutputPath>
+  </PropertyGroup>
+</Project>
