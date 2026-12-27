@@ -115,13 +115,26 @@ public static class LobbyKeys
     public const string ChatLobby = "sl.chat";
 
     /// <summary>
-    /// Lobby data on the Lounge's own chat lobbies (#66): "ask" (a room's ask lobby, B) or "chat" (a language chat room, C).
+    /// Lobby data on the Lounge's own chat lobbies (#66): "ask" (a room's ask lobby, B) or "chat" (a language chat room, C);
+    /// "wait" on the lobby of players waiting for a room (#199).
     /// A game lobby has no such key. Chat lobbies never carry <see cref="Listed"/>, so the room list never shows them.
     /// </summary>
     public const string Kind = "sl.kind";
 
     /// <summary>Lobby data on a language chat room (#66 C): its language code ("kor"). Same name as the member data key, another namespace.</summary>
     public const string ChatLanguage = "sl.lang";
+
+    /// <summary>
+    /// Lobby data on a waiting lobby (#199, <see cref="WaitLobbies"/>, <c>sl.kind=wait</c>): how many wait on each game
+    /// version, "v0.115.0=3,v0.111.1=2", written by its owner.
+    /// </summary>
+    public const string WaitCounts = "sl.wn";
+
+    /// <summary>
+    /// Member data in a waiting lobby (#199): what this player waits for (<see cref="WaitAdCodec"/>). Their ping location
+    /// goes beside it under <see cref="PingLocation"/>.
+    /// </summary>
+    public const string MemberWait = "sl.w";
 
     /// <summary>Lobby data on an ask lobby (#66 B): the game lobby it belongs to, so a guest can tell it is the right one.</summary>
     public const string AskRoom = "sl.room";

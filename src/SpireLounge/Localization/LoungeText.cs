@@ -120,6 +120,7 @@ internal static class LoungeText
         (ProfileStrings.Eng, ProfileStrings.ByLanguage), // #77
         (RoomChatStrings.Eng, RoomChatStrings.ByLanguage), // #66
         (FilterStrings.Eng, FilterStrings.ByLanguage), // #107
+        (WaitStrings.Eng, WaitStrings.ByLanguage), // #199
     };
 
     /// <summary>True when any table has <paramref name="key"/> in English (every key has English).</summary>

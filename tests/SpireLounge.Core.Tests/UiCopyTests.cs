@@ -23,6 +23,7 @@ public class UiCopyTests
         (nameof(ProfileStrings), ProfileStrings.Eng, ProfileStrings.ByLanguage),
         (nameof(RoomChatStrings), RoomChatStrings.Eng, RoomChatStrings.ByLanguage),
         (nameof(FilterStrings), FilterStrings.Eng, FilterStrings.ByLanguage), // #107
+        (nameof(WaitStrings), WaitStrings.Eng, WaitStrings.ByLanguage), // #199
     };
 
     /// <summary>Every (table, language, key, text), English included.</summary>

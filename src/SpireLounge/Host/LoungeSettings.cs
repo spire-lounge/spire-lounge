@@ -13,6 +13,12 @@ internal sealed class LoungeSettings
 {
     public string? LastTitle { get; set; }
 
+    /// <summary>
+    /// The last room opened from [Host a Room] (#205); null = none yet. Raw JSON, so a value this build can't read costs
+    /// this setting only, not the whole file. See <see cref="SpireLounge.Core.LastRooms"/> and <see cref="LastRoomStore"/>.
+    /// </summary>
+    public JsonElement? LastRoom { get; set; }
+
     /// <summary>The Lounge list's "Friends' rooms only" tickbox, as the player last left it.</summary>
     public bool FriendsRoomsOnly { get; set; }
 
@@ -28,6 +34,9 @@ internal sealed class LoungeSettings
     /// setting can stand for both if the two should become one. The search box is not saved (the game session only).
     /// </summary>
     public SpireLounge.Core.RoomFilter? ListFilter { get; set; }
+
+    /// <summary>#199: a soft sound when a room opens that the player waits for. The wait itself is never saved.</summary>
+    public bool WaitSound { get; set; } = true;
 
     /// <summary>What to do with mods matched for a room once the player leaves it: ask, always go back, or keep.</summary>
     public SpireLounge.Core.RevertPolicy ReturnPolicy { get; set; } = SpireLounge.Core.RevertPolicy.Ask;

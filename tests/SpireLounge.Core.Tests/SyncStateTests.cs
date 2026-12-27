@@ -105,6 +105,18 @@ public class SyncStateTests
         Assert.Equal(RevertStep.Nothing, RevertPrompt.Decide(Session(SyncSessionState.Restarting), RevertPolicy.Ask, false, joinRunning: true));
     }
 
+    /// <summary>#199: [Join] on a notice opens the Lounge to join from there: not the moment for a question that closes the game.</summary>
+    [Theory]
+    [InlineData(RevertPolicy.Ask)]
+    [InlineData(RevertPolicy.Always)]
+    [InlineData(RevertPolicy.Never)]
+    public void Revert_NotOnTheWayIntoAnotherRoom(RevertPolicy policy)
+    {
+        SyncSession session = Session(SyncSessionState.Matched);
+        Assert.Equal(RevertStep.Nothing, RevertPrompt.Decide(session, policy, inRoom: false, joinRunning: true));
+        Assert.NotEqual(RevertStep.Nothing, RevertPrompt.Decide(session, policy, inRoom: false, joinRunning: false)); // the next time
+    }
+
     [Theory]
     [InlineData(RevertPolicy.Ask)]
     [InlineData(RevertPolicy.Never)]

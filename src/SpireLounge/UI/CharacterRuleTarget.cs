@@ -86,9 +86,13 @@ internal sealed class DraftRuleTarget : ICharacterRuleTarget
 
     public CharacterRule Rule { get; private set; }
 
+    /// <summary>Raised after <see cref="Rule"/> was set (#205: [Reset] dims while everything is as it starts).</summary>
+    public event System.Action? Changed;
+
     public void SetRule(CharacterRule rule)
     {
         Rule = CharacterRules.Normalize(rule, Catalog);
+        Changed?.Invoke();
     }
 
     public bool Applies => true;

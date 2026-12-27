@@ -338,6 +338,6 @@ public static class LobbyCodec
     private static bool TryInt(string s, out int v) =>
         int.TryParse(s, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out v);
 
-    private static bool IsHex8(string s) =>
+    internal static bool IsHex8(string s) =>
         s.Length == 8 && s.All(c => c is >= '0' and <= '9' or >= 'a' and <= 'f');
 }

@@ -177,6 +177,14 @@ internal sealed class ChatSettingsPanel
         TickBox("LoungeStreamerMode", "STREAM.mode", StreamerMode.On, StreamerMode.Set);
         Note("STREAM.modeHint");
 
+        // #199: waiting for a room. Not a chat option either.
+        Section("WAIT.section");
+        TickBox("LoungeWaitSound", "WAIT.sound", LoungeSettings.Current.WaitSound, on =>
+        {
+            LoungeSettings.Current.WaitSound = on;
+            LoungeSettings.Current.Save();
+        });
+
         Section("CHATSET.section.general");
         Tick("ChatSetEnabled", "CHATSET.enabled", s.Enabled, (c, v) => c.Enabled = v);
         Note("CHATSET.enabledHint");

@@ -16,9 +16,10 @@ namespace SpireLounge.Core;
 /// (#72) So do the players the host sent away from the room (#65): for the players it is the same room, so they stay out
 /// (Steam ids as strings; read back through <see cref="BlockList.Parse"/>, at most <see cref="KickList.Max"/>).
 /// (#151) So does the room chat switch (a note from an older Lounge has none: off, like any new room).
+/// (#205) So does whether the next [Host a Room] starts like this room (<see cref="LastRoom"/>): it is the same room.
 /// </summary>
 public sealed record RoomReopen(RoomGameMode Mode, RoomVisibility Visibility, string Title, string? Code = null, CharacterRule? Rule = null, bool RandomMatch = true, int? Ascension = null, bool AllowLowerUnlock = false, IReadOnlyList<string>? Kicked = null,
-    bool RoomChat = Chat.RoomChat.NewRoom);
+    bool RoomChat = Chat.RoomChat.NewRoom, bool Remember = false);
 
 public static class RoomReopens
 {
@@ -29,7 +30,8 @@ public static class RoomReopens
     /// question, so a start much later must not surprise them with a room they no longer expect.</summary>
     public static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(10);
 
-    private static readonly JsonSerializerOptions Json = new()
+    /// <summary>Also how the settings file holds the last room (<see cref="LastRooms"/>, #205).</summary>
+    internal static readonly JsonSerializerOptions Json = new()
     {
         Converters = { new JsonStringEnumConverter() },
     };
@@ -73,7 +75,7 @@ public static class RoomReopens
     /// The character rule (#30), bounded. The lobby normalizes it against its own characters when it applies it
     /// (<see cref="CharacterRules.Normalize"/>). A rule with something odd in it reopens the room without a rule.
     /// </summary>
-    private static CharacterRule? SafeRule(CharacterRule? rule)
+    internal static CharacterRule? SafeRule(CharacterRule? rule)
     {
         if (rule == null || !Enum.IsDefined(rule.Kind)) return null;
         if ((rule.Seats?.Count ?? 0) > CharacterRules.MaxSeats || (rule.Banned?.Count ?? 0) > 32) return null;

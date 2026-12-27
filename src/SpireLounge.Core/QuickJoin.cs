@@ -167,6 +167,15 @@ public static class RoomMatch
 /// <param name="RecentlyFailed">Rooms that fit but a join into them just failed.</param>
 public sealed record QuickJoinPick(RoomEntry? Room, int Candidates, int NeedsModSync = 0, int TooFar = 0, int TooHigh = 0, int RecentlyFailed = 0);
 
+/// <summary>Every room that fits (<see cref="QuickJoin.Fitting"/>); the counts are those of <see cref="QuickJoinPick"/>.</summary>
+/// <param name="Joinable">✔ rooms, in the list's order.</param>
+/// <param name="Syncable">⟳ rooms with a free seat, in the list's order; only when the conditions include Match Mods or the rooms are taken as listed.</param>
+public sealed record QuickJoinRooms(
+    IReadOnlyList<RoomEntry> Joinable, IReadOnlyList<RoomEntry> Syncable, int NeedsModSync, int TooFar, int TooHigh, int RecentlyFailed)
+{
+    public int Count => Joinable.Count + Syncable.Count;
+}
+
 /// <summary>
 /// [Quick Join] (#25, design doc §3.2): a random room among the best that fit the player's conditions.
 /// <para>A candidate is a Lounge-public room (<c>sl.listed=1</c>: not a friend's friends-only room, nor a code-only
@@ -207,13 +216,34 @@ public static class QuickJoin
         Func<RoomEntry, bool>? exclude = null,
         Func<int, int>? draw = null)
     {
+        QuickJoinRooms found = Fitting(rows, conditions, recentlyFailed, exclude);
+        IReadOnlyList<RoomEntry> best = found.Joinable.Count > 0 ? found.Joinable : found.Syncable;
+        RoomEntry? room = best.Count == 0 ? null : best[DrawIndex(best, draw)];
+        return new QuickJoinPick(room, found.Count, found.NeedsModSync, found.TooFar, found.TooHigh, found.RecentlyFailed);
+    }
+
+    /// <summary>Every candidate among <paramref name="rows"/>, in the list's order, and how many fitting rooms were left out.</summary>
+    /// <param name="asListed">
+    /// Whatever of the list this player could join: also friends' rooms that are not public, rooms whose host turned random
+    /// matching off, rooms that need Match Mods, and rooms over the ping cap — those after the nearer ones of their kind.
+    /// For a player who is told of the room and then chooses it (#199), not for one who is sent there.
+    /// </param>
+    public static QuickJoinRooms Fitting(
+        IEnumerable<RoomEntry> rows,
+        MatchConditions conditions,
+        Func<ulong, bool>? recentlyFailed = null,
+        Func<RoomEntry, bool>? exclude = null,
+        bool asListed = false)
+    {
         int sync = 0, far = 0, high = 0, failed = 0;
         var joinable = new List<RoomEntry>();
         var syncable = new List<RoomEntry>();
+        var farJoinable = new List<RoomEntry>(); // asListed only
+        var farSyncable = new List<RoomEntry>();
         foreach (RoomEntry e in rows)
         {
             RoomInfo r = e.Room;
-            if (r.Stage != RoomStage.Lobby || !r.Listed || !r.AllowsRandomMatch) continue;
+            if (r.Stage != RoomStage.Lobby || (!asListed && !(r.Listed && r.AllowsRandomMatch))) continue;
             bool ok = e.Check.Verdict == JoinVerdict.Joinable;
             bool needsSync = e.Check.Verdict == JoinVerdict.NeedsModSync && r.FreeSlots > 0;
             bool locked = e.Check.Verdict == JoinVerdict.AscensionLocked;
@@ -225,12 +255,13 @@ public static class QuickJoin
                 high++;
                 continue;
             }
-            if (e.PingMs is int ms && ms > MaxPingMs)
+            bool tooFar = IsFar(e.PingMs);
+            if (tooFar && !asListed)
             {
                 far++;
                 continue;
             }
-            if (needsSync && !conditions.IncludeModSync)
+            if (needsSync && !conditions.IncludeModSync && !asListed)
             {
                 sync++;
                 continue;
@@ -240,19 +271,22 @@ public static class QuickJoin
                 failed++;
                 continue;
             }
-            (ok ? joinable : syncable).Add(e);
+            (tooFar ? ok ? farJoinable : farSyncable : ok ? joinable : syncable).Add(e);
         }
 
-        List<RoomEntry> best = joinable.Count > 0 ? joinable : syncable;
-        RoomEntry? room = best.Count == 0 ? null : best[DrawIndex(best, draw)];
-        return new QuickJoinPick(room, joinable.Count + syncable.Count, sync, far, high, failed);
+        joinable.AddRange(farJoinable);
+        syncable.AddRange(farSyncable);
+        return new QuickJoinRooms(joinable, syncable, sync, far, high, failed);
     }
+
+    /// <summary>Over <see cref="MaxPingMs"/>. An unknown ping is not.</summary>
+    public static bool IsFar(int? pingMs) => pingMs > MaxPingMs;
 
     /// <summary>
     /// The leading rooms as good as the first (same friend and "played with" marks, #24 · #27, ping within
     /// <see cref="SimilarPingMs"/>), one drawn.
     /// </summary>
-    private static int DrawIndex(List<RoomEntry> rooms, Func<int, int>? draw)
+    private static int DrawIndex(IReadOnlyList<RoomEntry> rooms, Func<int, int>? draw)
     {
         RoomEntry first = rooms[0];
         bool friend = FriendRooms.HasFriend(first);

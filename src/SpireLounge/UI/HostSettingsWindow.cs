@@ -655,7 +655,8 @@ internal sealed class HostSettingsWindow
                 HostAscensions.ForReopen(mode, LobbyScreens.Ascension(_session.Lobby.Lobby)), // #49
                 _session.AllowLowerUnlock, // #58
                 _session.Kicked.Count > 0 ? BlockList.Format(_session.Kicked.All) : null, // #72: the same room keeps them out
-                _session.RoomChat); // #151
+                _session.RoomChat, // #151
+                _session.Remembered); // #205
             LoungeLog.Info($"hosting settings: apply and quit, reopen at the next start ({mode}, {_session.Visibility})");
         }
         else

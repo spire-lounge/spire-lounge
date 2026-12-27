@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using SpireLounge.Core;
 using SpireLounge.Host;
@@ -16,16 +17,24 @@ namespace SpireLounge.Chat;
 /// only (<c>SteamHost.StartHost</c>, <c>SteamClient</c>, sts2 0.111), so these lobbies' callbacks never reach it.
 /// <para>Every Lounge player writes their main language and country as member data here too (as in the game's
 /// lobby, #65 · #77), so names in these tabs carry them (<see cref="Game.PlayerLanguages.Of"/>).</para>
+/// <para>A third kind counts the people who wait for a room (#199, <see cref="Wait.WaitCrowd"/>). Steam has places for two,
+/// so that one yields to the chats (<see cref="LobbyPlaces"/>).</para>
 /// </summary>
 internal static class ChatLobbies
 {
     private static readonly TimeSpan CallTimeout = TimeSpan.FromSeconds(15);
     private static Callback<LobbyChatUpdate_t>? _memberCallback;
-    private static readonly HashSet<ulong> Mine = new();
+    private static readonly LobbyPlaces Places = new();
     private static readonly Dictionary<ulong, (string Language, string Country)> Published = new();
 
     /// <summary>Someone came into (true) or left (false) one of these lobbies: (lobby, person, entered).</summary>
     public static event Action<ulong, ulong, bool>? MemberChanged;
+
+    /// <inheritdoc cref="LobbyPlaces.MakePlace"/>
+    public static Func<Task>? MakePlace { set => Places.MakePlace = value; }
+
+    /// <summary>Whether another of these lobbies can be made or joined now.</summary>
+    public static bool HasPlace => Places.HasPlace;
 
     public static void Start()
     {
@@ -33,10 +42,18 @@ internal static class ChatLobbies
     }
 
     /// <summary>Lobbies of ours this player is in now (for the log and the kit).</summary>
-    public static IReadOnlyCollection<ulong> Joined => Mine;
+    public static IReadOnlyCollection<ulong> Joined => Places.Held;
 
     /// <summary>Makes an Invisible lobby for <paramref name="maxMembers"/> and writes <paramref name="data"/>; 0 when Steam refused.</summary>
-    public static async Task<ulong> CreateAsync(int maxMembers, IReadOnlyDictionary<string, string> data, string what)
+    /// <param name="yields">#199: not a chat: only with a free place, and nothing about the player is written into it here.</param>
+    public static async Task<ulong> CreateAsync(int maxMembers, IReadOnlyDictionary<string, string> data, string what, bool yields = false)
+    {
+        ulong lobby = await Places.EnterAsync(yields, () => CreateNowAsync(maxMembers, data, what), late => Leave(late, what + ", a chat needs the place"));
+        if (!yields) PublishMe(lobby);
+        return lobby;
+    }
+
+    private static async Task<ulong> CreateNowAsync(int maxMembers, IReadOnlyDictionary<string, string> data, string what)
     {
         try
         {
@@ -50,8 +67,6 @@ internal static class ChatLobbies
             ulong id = created.m_ulSteamIDLobby;
             var lobby = new CSteamID(id);
             foreach (KeyValuePair<string, string> kv in data) SteamMatchmaking.SetLobbyData(lobby, kv.Key, kv.Value);
-            Mine.Add(id);
-            PublishMe(id);
             LoungeLog.Info($"chat lobby ({what}): made {id}, {maxMembers} places");
             return id;
         }
@@ -63,27 +78,33 @@ internal static class ChatLobbies
     }
 
     /// <summary>Joins <paramref name="lobby"/>; false when Steam said no (full, gone, …).</summary>
-    public static async Task<bool> JoinAsync(ulong lobby, string what)
+    /// <param name="yields">As in <see cref="CreateAsync"/>.</param>
+    public static async Task<bool> JoinAsync(ulong lobby, string what, bool yields = false)
     {
         if (lobby == 0) return false;
-        if (Mine.Contains(lobby)) return true;
+        if (Places.Held.Contains(lobby)) return true;
+        ulong joined = await Places.EnterAsync(yields, () => JoinNowAsync(lobby, what), late => Leave(late, what + ", a chat needs the place"));
+        if (!yields) PublishMe(joined);
+        return joined != 0;
+    }
+
+    private static async Task<ulong> JoinNowAsync(ulong lobby, string what)
+    {
         try
         {
             LobbyEnter_t entered = await SteamCall.Await<LobbyEnter_t>(SteamMatchmaking.JoinLobby(new CSteamID(lobby)), CallTimeout);
             if (entered.m_ulSteamIDLobby != lobby || entered.m_EChatRoomEnterResponse != (uint)EChatRoomEnterResponse.k_EChatRoomEnterResponseSuccess)
             {
                 LoungeLog.Info($"chat lobby ({what}): could not join {lobby} (response {entered.m_EChatRoomEnterResponse})");
-                return false;
+                return 0;
             }
-            Mine.Add(lobby);
-            PublishMe(lobby);
             LoungeLog.Info($"chat lobby ({what}): joined {lobby}, {SteamMatchmaking.GetNumLobbyMembers(new CSteamID(lobby))} in it");
-            return true;
+            return lobby;
         }
         catch (Exception e)
         {
             LoungeLog.Warn($"chat lobby ({what}): could not join {lobby}: {e.Message}");
-            return false;
+            return 0;
         }
     }
 
@@ -98,7 +119,7 @@ internal static class ChatLobbies
         {
             LoungeLog.Warn($"chat lobby ({what}): leaving {lobby} failed: {e.Message}");
         }
-        Mine.Remove(lobby);
+        Places.Left(lobby);
         Published.Remove(lobby);
         CountWritten.Remove(lobby);
         LoungeLog.Info($"chat lobby ({what}): left {lobby}");
@@ -177,7 +198,7 @@ internal static class ChatLobbies
     {
         try
         {
-            if (!Mine.Contains(update.m_ulSteamIDLobby)) return;
+            if (!Places.Held.Contains(update.m_ulSteamIDLobby)) return;
             bool entered = (update.m_rgfChatMemberStateChange & (uint)EChatMemberStateChange.k_EChatMemberStateChangeEntered) != 0;
             MemberChanged?.Invoke(update.m_ulSteamIDLobby, update.m_ulSteamIDUserChanged, entered);
         }

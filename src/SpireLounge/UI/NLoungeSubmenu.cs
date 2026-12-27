@@ -15,6 +15,7 @@ using SpireLounge.Game;
 using SpireLounge.Host;
 using SpireLounge.Localization;
 using SpireLounge.Steam;
+using SpireLounge.Wait;
 
 namespace SpireLounge.UI;
 
@@ -43,6 +44,7 @@ internal sealed class NLoungeSubmenu : NSubmenu
     private NButton _quickButton = null!;
     private QuickJoinPanel? _quickPanel;
     private RoomListView? _lastView;
+    private bool _lastViewFriendsOnly; // asked for with "friends' rooms only" on (the tickbox may have changed since)
     private bool _quickBusy;
     private Action? _unbindQuickHotkey;
 
@@ -56,6 +58,10 @@ internal sealed class NLoungeSubmenu : NSubmenu
     private NButton _filterButton = null!;
     private Label _filterButtonLabel = null!;
     private NButton _filterResetButton = null!; // under "No matching room"
+    private NButton _waitButton = null!; // #199: [Wait for a Room] / [Stop Waiting] under "No open rooms"
+    private Label _waitLabel = null!;
+    private NButton _waitHostButton = null!; // [Host a Room] beside it while others wait, and how many do
+    private Label _waitPeople = null!;
     private QuickJoinPanel? _filterPanel;
     private FilteredRooms? _shown;
 
@@ -73,6 +79,9 @@ internal sealed class NLoungeSubmenu : NSubmenu
     private RoomDetail? _detail;
     private RoomRow? _detailOpenedFrom;
     private string? _detailCode; // set when the open detail came from a code search, not from a row
+
+    /// <summary>[Match Mods] is at work in the open room: until it failed, was cancelled or closes the game.</summary>
+    internal bool MatchingMods => _detail is { Busy: true };
     private CodeEntry? _codeEntry;
     private BlockedPeoplePanel? _hiddenPanel;
     private NButton _settingsButton = null!;
@@ -120,6 +129,9 @@ internal sealed class NLoungeSubmenu : NSubmenu
     // Read by the autotest kit (#45): the last list shown and the status line above it.
     internal RoomListView? LastView => _lastView;
     internal string StatusText => string.Join(StatusLine.Separator, _statusParts);
+
+    // #205, for the kit: the room setup while it is open.
+    internal RoomSetupPanel? Setup => _setup;
 
     // #161, for the kit: on how many lines the status line is, and whether its words are cut even so.
     internal int StatusLines => _status.Text.Contains('\n') ? 2 : 1;
@@ -169,7 +181,8 @@ internal sealed class NLoungeSubmenu : NSubmenu
             {
                 if (child is Control c && c.Visible) return c;
             }
-            return _filterResetButton.Visible ? _filterResetButton : _refreshButton; // #107: "No matching room" → [Clear Filters]
+            // #107: "No matching room" → [Clear Filters]; #199: "No open rooms" → [Wait for a Room]
+            return _filterResetButton.Visible ? _filterResetButton : _waitButton.Visible ? _waitButton : _refreshButton;
         }
     }
 
@@ -333,6 +346,24 @@ internal sealed class NLoungeSubmenu : NSubmenu
         UiKit.Place(_filterResetButton, 0.5f, 0.5f, 0.5f, 0.5f, -160, 70, 160, 134);
         panel.AddChild(_filterResetButton);
 
+        // #199: "No open rooms" has [Wait for a Room] there (never both: that one is for a list with rooms in it).
+        _waitButton = UiKit.TextButton("", new Vector2(360, 64), primary: true, () => Later(ToggleWait), out _waitLabel, fontSize: 26);
+        _waitButton.Name = "LoungeWait";
+        _waitButton.Visible = false;
+        panel.AddChild(_waitButton);
+        // While others wait: how many, under the message, and [Host a Room] beside it (ShowWaiting).
+        _waitPeople = UiKit.Label("", UiKit.RegularFont, 28, UiKit.Gold, minSize: 18, outline: 8, outlineColor: new Color(0, 0, 0, 0.5f));
+        _waitPeople.Name = "LoungeWaitPeople";
+        _waitPeople.HorizontalAlignment = HorizontalAlignment.Center;
+        _waitPeople.Visible = false;
+        UiKit.Place(_waitPeople, 0, 0.5f, 1, 0.5f, 80, 10, -80, 54);
+        panel.AddChild(_waitPeople);
+        _waitHostButton = UiKit.TextButton(LoungeText.Get("LIST.create"), new Vector2(360, 64), primary: true, () => Later(HostForTheWaiting), out _, fontSize: 26);
+        _waitHostButton.Name = "LoungeWaitHost";
+        _waitHostButton.Visible = false;
+        UiKit.Place(_waitHostButton, 0.5f, 0.5f, 0.5f, 0.5f, -372, 70, -12, 134);
+        panel.AddChild(_waitHostButton);
+
         // Bottom buttons, where the Join Friend screen has its Refresh button: Join with Code, Quick Join and Host a Room
         // (both gold, in the middle: the two ways into a game), Refresh. #25: four buttons of 290 instead of three of 315.
         _codeButton = UiKit.TextButton(LoungeText.Get("LIST.code"), new Vector2(290, 78), primary: false, () => Later(OpenCodeEntry), out Label codeCaption);
@@ -345,6 +376,7 @@ internal sealed class NLoungeSubmenu : NSubmenu
         AddChild(_quickButton);
 
         _createButton = UiKit.TextButton(LoungeText.Get("LIST.create"), new Vector2(290, 78), primary: true, OnCreatePressed, out Label createCaption);
+        _createButton.Name = "LoungeCreate"; // the empty list can have a second [Host a Room] ("LoungeWaitHost")
         UiKit.Place(_createButton, 0.5f, 1, 0.5f, 1, 10, -167, 300, -89);
         AddChild(_createButton);
 
@@ -439,7 +471,16 @@ internal sealed class NLoungeSubmenu : NSubmenu
         // #85: the ask conversation started, ended or was sent away: the detail's [Ask the Host] follows at once.
         SpireLounge.Chat.ChatSession.RoomChanged -= OnChatChanged;
         SpireLounge.Chat.ChatSession.RoomChanged += OnChatChanged;
-        // Back from a room joined with matched mods: offer to go back to the player's own (design doc §6.4-6).
+        // #199: the wait's buttons here follow it; a room that opened meanwhile has the focus when the list comes.
+        WaitSession.Changed -= OnWaitChanged;
+        WaitSession.Changed += OnWaitChanged;
+        WaitCrowd.Changed -= OnWaitPeopleChanged;
+        WaitCrowd.Changed += OnWaitPeopleChanged;
+        OnWaitChanged();
+        OnWaitPeopleChanged();
+        _onTop = this;
+        if (WaitSession.Open is { Count: > 0 } open) _goToRoom = open[0].Room.LobbyId;
+        // Back from a room joined with matched mods: offer to go back to the player's own (design doc §6.4-6) — not on the way into another (#199).
         SpireLounge.Sync.SyncResume.OfferRevert(SpireLounge.Sync.SyncResume.RevertContext.Lounge);
     }
 
@@ -454,6 +495,10 @@ internal sealed class NLoungeSubmenu : NSubmenu
         if (_pageKeysTarget == this) _pageKeysTarget = null;
         BlockListStore.Changed -= OnBlocksChanged;
         SpireLounge.Chat.ChatSession.RoomChanged -= OnChatChanged;
+        WaitSession.Changed -= OnWaitChanged;
+        WaitCrowd.Changed -= OnWaitPeopleChanged;
+        if (_onTop == this) _onTop = null;
+        _goToRoom = 0;
         // Another screen is on top (joining, hosting): the detail's back button must not keep Esc / B.
         CloseDetail(restoreFocus: false);
         CloseCodeEntry(restoreFocus: false);
@@ -482,6 +527,160 @@ internal sealed class NLoungeSubmenu : NSubmenu
     }
 
     public Task JoinRoomAsync(ulong lobbyId) => JoinAsync(lobbyId);
+
+    // ───────────────────────────── waiting for a room (#199) ─────────────────────────────
+
+    /// <summary>
+    /// The room to show when the next list comes: the one that opened while the player waited. 0 = none. That one list
+    /// only, and not once the player left this screen: later they are doing something else.
+    /// </summary>
+    private ulong _goToRoom;
+
+    /// <summary>[Quick Join] could not get in there a moment ago, so a wait doesn't announce it either.</summary>
+    internal static bool FailedRecently(ulong lobbyId) => QuickFailures.IsRecentFailure(lobbyId, Time.GetTicksMsec() / 1000.0);
+
+    /// <summary>[Join] on the notice: the list's own way in; a room that didn't let the player in is skipped for a while.</summary>
+    public async Task JoinWaitedRoomAsync(ulong lobbyId)
+    {
+        if (await JoinAsync(lobbyId) == false) QuickFailures.Failed(lobbyId, Time.GetTicksMsec() / 1000.0);
+    }
+
+    /// <summary>The marker was pressed: the list, whatever window was over it, on the page and row of the best room that opened, if any.</summary>
+    public void GoToWaitedRoom()
+    {
+        TypingIn()?.Unedit(); // the press ends it, wherever it was; typing again before the list comes keeps the list as it is
+        if (View != LoungeView.List)
+        {
+            CloseWindows();
+            _lastFocusedControl = null;
+            ActiveScreenContext.Instance.Update();
+        }
+        if (WaitSession.Open is not { Count: > 0 } open) return;
+        _goToRoom = open[0].Room.LobbyId;
+        ShowWaitedRoom();
+    }
+
+    /// <returns>Whether the focus went to the room's row.</returns>
+    private bool ShowWaitedRoom()
+    {
+        if (_goToRoom == 0 || !ListOnScreen || !IsVisibleInTree() || !_rows.TryGetValue(_goToRoom, out RoomRow? row)) return false;
+        if (TypingIn() != null) return false; // the search box or the chat: the page and the focus stay
+        ulong id = _goToRoom;
+        _goToRoom = 0;
+        ShowRoomPage(id);
+        if (!row.Button.IsVisibleInTree()) return false; // the search or the filter hides it
+        _lastFocusedControl = row.Button;
+        if (NControllerManager.Instance?.IsUsingDirectionalNavigation != true) return false;
+        row.Button.GrabFocus();
+        return true;
+    }
+
+    /// <summary>The text field the player is typing in, here or in the chat; null when none.</summary>
+    private LineEdit? TypingIn() => GetViewport()?.GuiGetFocusOwner() is LineEdit edit && edit.IsEditing() ? edit : null;
+
+    /// <summary>[Wait for a Room] / [Stop Waiting] under "No open rooms": any room the list would show.</summary>
+    private void ToggleWait()
+    {
+        if (WaitSession.Request != null) WaitSession.Stop();
+        else WaitSession.Start(new WaitRequest(MatchConditions.Any, FromList: true));
+    }
+
+    /// <summary>[Wait for a Room] / [Stop Waiting] after [Find] found nothing: rooms [Quick Join] would take.</summary>
+    private void ToggleQuickWait(MatchConditions conditions)
+    {
+        RememberConditions(conditions);
+        if (WaitSession.Request is { FromList: false } r && r.Conditions.Equals(conditions)) WaitSession.Stop();
+        else WaitSession.Start(new WaitRequest(conditions));
+        CloseQuickJoin(restoreFocus: true);
+    }
+
+    private static NLoungeSubmenu? _onTop;
+
+    /// <summary>The player sees here how many others wait: no notice about them.</summary>
+    internal static bool ShowsMoreWaiting => _onTop is { } l && GodotObject.IsInstanceValid(l) && l.IsVisibleInTree() && (l._setup != null || l._waitPeople.IsVisibleInTree());
+
+    /// <summary>
+    /// What "No open rooms" has under it: [Wait for a Room]; while others wait, their number and [Host a Room] too.
+    /// To someone who waits it is the number of those a room of theirs would interest.
+    /// </summary>
+    private void ShowWaiting()
+    {
+        bool empty = _lastView is { Rows.Count: 0 } && !_lastViewFriendsOnly;
+        bool waiting = WaitSession.Request != null;
+        int count = waiting ? WaitCrowd.Matching : WaitCrowd.Others;
+        bool people = empty && count > 0;
+        bool focusGoes = !people && _waitHostButton.HasFocus();
+        UiKit.SetText(_waitLabel, LoungeText.Get(waiting ? "WAIT.stop" : "WAIT.start"));
+        UiKit.SetPrimary(_waitButton, !waiting && !people); // the green one is what to do next
+        UiKit.Place(_waitButton, 0.5f, 0.5f, 0.5f, 0.5f, people ? 12 : -180, 70, people ? 372 : 180, 134);
+        _waitButton.Visible = empty;
+        _waitHostButton.Visible = _waitPeople.Visible = people;
+        _message.OffsetBottom = people ? -140 : -40; // centred: 50 px up, the number takes its place
+        if (people) UiKit.SetText(_waitPeople, LoungeText.Format(waiting ? "WAIT.more" : "WAIT.people", ("count", count)));
+        if (focusGoes && _waitButton.IsVisibleInTree()) _waitButton.GrabFocus();
+    }
+
+    private void OnWaitPeopleChanged()
+    {
+        try
+        {
+            if (!GodotObject.IsInstanceValid(this)) return;
+            ShowWaiting();
+            ShowStatus();
+            _quickPanel?.ShowCount();
+            _setup?.ShowPeople();
+        }
+        catch (Exception e)
+        {
+            LoungeLog.Error("waiting: the Lounge could not show the numbers: " + e);
+        }
+    }
+
+    /// <summary>
+    /// [Host a Room] where the others who wait are shown, also on the notice: the setup, filled from what this player waits
+    /// for. Without conditions it starts as a first room, not as the last one (#205): the number beside the button counts
+    /// who would be told of such a room (<see cref="WaitHost"/>), and a last room for friends only would reach nobody. Like
+    /// a room for conditions, it isn't remembered.
+    /// </summary>
+    public void HostForTheWaiting()
+    {
+        if (!IsVisibleInTree() || _setup != null || !_owner.CanHostRoom()) return;
+        if (WaitSession.Request is { FromList: false } r)
+        {
+            (RoomSetup preset, string note) = HostingPreset(r.Conditions);
+            OpenSetup(preset, note);
+        }
+        else OpenSetup(new RoomSetup(RoomVisibility.Lounge, "", null));
+    }
+
+    private void OnWaitChanged()
+    {
+        try
+        {
+            if (!GodotObject.IsInstanceValid(this)) return;
+            ShowWaiting();
+            _quickPanel?.WaitChanged();
+            // The marker's ✕ is in the corner left of the bottom buttons: the pad goes there from [Join with Code].
+            if (WaitView.StopButton is { } stop && stop.IsInsideTree() && _codeButton.IsInsideTree())
+            {
+                _codeButton.FocusNeighborLeft = _codeButton.GetPathTo(stop);
+                stop.FocusNeighborRight = stop.FocusNeighborTop = stop.GetPathTo(_codeButton);
+            }
+            else
+            {
+                if (!_codeButton.FocusNeighborLeft.IsEmpty && _codeButton.IsVisibleInTree()
+                    && NControllerManager.Instance?.IsUsingDirectionalNavigation == true && GetViewport()?.GuiGetFocusOwner() is not { Visible: true })
+                {
+                    _codeButton.GrabFocus(); // the focus was on ✕, which is gone
+                }
+                _codeButton.FocusNeighborLeft = new NodePath("");
+            }
+        }
+        catch (Exception e)
+        {
+            LoungeLog.Error("waiting: the Lounge could not follow: " + e);
+        }
+    }
 
     // ───────────────────────────── room list ─────────────────────────────
 
@@ -522,9 +721,10 @@ internal sealed class NLoungeSubmenu : NSubmenu
         if (_rows.Count == 0) ShowMessage(LoungeText.Get("LIST.loading"));
         try
         {
-            RoomListView view = await LoungeDirectory.FetchAsync(FriendsRoomsOnly);
+            bool friendsOnly = FriendsRoomsOnly; // the tickbox can change before Steam answers: the list is what was asked for
+            RoomListView view = await LoungeDirectory.FetchAsync(friendsOnly);
             if (!GodotObject.IsInstanceValid(this)) return;
-            Apply(view);
+            Apply(view, friendsOnly);
         }
         catch (Exception e)
         {
@@ -541,9 +741,8 @@ internal sealed class NLoungeSubmenu : NSubmenu
         if (_refetchWhenDone && GodotObject.IsInstanceValid(this) && IsVisibleInTree()) Refresh(manual: false);
     }
 
-    private void Apply(RoomListView view)
+    private void Apply(RoomListView view, bool friendsOnly)
     {
-        bool friendsOnly = FriendsRoomsOnly;
         // A host hidden while this fetch was running (#26) is dropped now; the next fetch counts them.
         BlockList hidden = BlockListStore.Current;
         if (view.Rows.Any(e => e.Check.Verdict != JoinVerdict.Mine && hidden.IsBlocked(e.Room.HostSteamId)))
@@ -552,10 +751,14 @@ internal sealed class NLoungeSubmenu : NSubmenu
         }
         UpdateHiddenButton();
         _lastView = view;
+        _lastViewFriendsOnly = friendsOnly;
         _quickPanel?.ShowCount(); // #25: "N rooms match" follows the list
+        if (!friendsOnly) WaitSession.ListShown(view.Rows); // #199: a list on screen is a look for the wait too
+        WaitCrowd.ListRead(); // and the time to ask how many wait
         bool firstPage = _firstPageOnFetch; // #116: a refresh keeps the page; "friends' rooms only" starts from page 1
         _firstPageOnFetch = false;
-        ShowRows(friendsOnly, firstPage);
+        ShowRows(firstPage);
+        _goToRoom = 0; // this was the list it waited for
     }
 
     /// <summary>
@@ -565,26 +768,20 @@ internal sealed class NLoungeSubmenu : NSubmenu
     /// #116: then cut into pages — <paramref name="firstPage"/> for a new search, filter or "friends' rooms only", else
     /// the same page (the last one when there are fewer now).
     /// </summary>
-    private void ShowRows(bool friendsOnly, bool firstPage = false)
+    private void ShowRows(bool firstPage = false)
     {
         if (_lastView is not { } view) return;
+        bool friendsOnly = _lastViewFriendsOnly;
         int focusSlot = FocusedRowSlot(); // #116: where on its page the focused row was, before the rows change
         _shown = RoomFilters.Apply(view.Rows, _search, ListFilter, RoomRow.HostName);
         IReadOnlyList<RoomEntry> rows = _shown.Rows;
-        bool narrowed = !_search.IsEmpty || !ListFilter.IsNone;
-
-        var status = new List<string> { BranchText.Mine }; // #161: "Beta v0.115.0 · Rooms: 3 · 5 Stable rooms hidden"
-        status.Add(LoungeText.Format(friendsOnly ? "LIST.countFriends" : "LIST.count", ("count", view.Rows.Count)));
-        if (narrowed) status.Add(LoungeText.Format("LIST.shown", ("count", rows.Count))); // #107: "Rooms: 12 · 4 shown"
-        if (view.HiddenNotFriend > 0) status.Add(LoungeText.Format("LIST.hiddenNotFriend", ("count", view.HiddenNotFriend)));
-        if (view.HiddenOtherVersion > 0) status.Add(BranchText.Hidden(view.HiddenVersionBranch, view.HiddenOtherVersion));
-        if (view.HiddenByPlayer > 0) status.Add(LoungeText.Format("LIST.hiddenHosts", ("count", view.HiddenByPlayer)));
-        SetStatus(status);
+        ShowStatus();
         _filterPanel?.ShowCount(); // #107: "N rooms shown" follows the list
 
         // Keep rows (and the focused one) across refreshes; only add, remove and reorder.
         Control? focused = GetViewport()?.GuiGetFocusOwner();
         bool focusInList = focused != null && (_rows.Values.Any(r => r.Button == focused) || focused == _filterResetButton
+            || focused == _waitButton || focused == _waitHostButton // #199
             || focused == _pagerBar.Previous || focused == _pagerBar.Next); // #116: the arrows go when one page is left
 
         var keep = new HashSet<ulong>(rows.Select(e => e.Room.LobbyId));
@@ -626,6 +823,8 @@ internal sealed class NLoungeSubmenu : NSubmenu
         else if (rows.Count == 0) ShowMessage(LoungeText.Get("LIST.noMatch")); // #107: the search or the filter left nothing
         else ShowMessage(null);
         _filterResetButton.Visible = view.Rows.Count > 0 && rows.Count == 0;
+        ShowWaiting(); // #199
+        if (ShowWaitedRoom()) refocused = true; // #199
 
         if (_detail != null && _detailCode != null)
         {
@@ -722,6 +921,20 @@ internal sealed class NLoungeSubmenu : NSubmenu
         SetUp(_codeButton, shown ? _pagerBar.Previous : null);
         SetUp(_quickButton, shown ? _pagerBar.Previous : null);
         SetUp(_createButton, shown ? _pagerBar.Next : null);
+    }
+
+    /// <summary>The status line of the last list: "Beta v0.115.0 · Rooms: 3 · Waiting: 2 · 5 Stable rooms hidden" (#161).</summary>
+    private void ShowStatus()
+    {
+        if (_lastView is not { } view || _shown is not { } shown) return;
+        var status = new List<string> { BranchText.Mine };
+        status.Add(LoungeText.Format(_lastViewFriendsOnly ? "LIST.countFriends" : "LIST.count", ("count", view.Rows.Count)));
+        if (!_search.IsEmpty || !ListFilter.IsNone) status.Add(LoungeText.Format("LIST.shown", ("count", shown.Rows.Count))); // #107: "Rooms: 12 · 4 shown"
+        if (WaitCrowd.Others > 0) status.Add(LoungeText.Format("WAIT.people", ("count", WaitCrowd.Everyone))); // #199
+        if (view.HiddenNotFriend > 0) status.Add(LoungeText.Format("LIST.hiddenNotFriend", ("count", view.HiddenNotFriend)));
+        if (view.HiddenOtherVersion > 0) status.Add(BranchText.Hidden(view.HiddenVersionBranch, view.HiddenOtherVersion));
+        if (view.HiddenByPlayer > 0) status.Add(LoungeText.Format("LIST.hiddenHosts", ("count", view.HiddenByPlayer)));
+        SetStatus(status);
     }
 
     private void SetStatus(IReadOnlyList<string> parts)
@@ -892,7 +1105,7 @@ internal sealed class NLoungeSubmenu : NSubmenu
             RoomSearch search = RoomSearch.Parse(text);
             if (search.Text == _search.Text) return;
             _search = search;
-            ShowRows(FriendsRoomsOnly, firstPage: true); // #116: a new search starts from page 1
+            ShowRows(firstPage: true); // #116: a new search starts from page 1
         }
         catch (Exception e)
         {
@@ -931,7 +1144,7 @@ internal sealed class NLoungeSubmenu : NSubmenu
         _filter = RoomFilters.Normalize(filter);
         RememberFilter();
         UpdateFilterButton();
-        ShowRows(FriendsRoomsOnly, firstPage: true); // #116
+        ShowRows(firstPage: true); // #116
         _filterPanel?.ShowCount();
     }
 
@@ -994,7 +1207,7 @@ internal sealed class NLoungeSubmenu : NSubmenu
     {
         _filter = RoomFilters.Normalize(filter);
         UpdateFilterButton();
-        ShowRows(FriendsRoomsOnly, firstPage: true); // #116
+        ShowRows(firstPage: true); // #116
     }
 
     /// <summary>[Reset] in the filter window: no filter, and the window again from nothing (the search box stays).</summary>
@@ -1054,14 +1267,9 @@ internal sealed class NLoungeSubmenu : NSubmenu
     /// <param name="row">The row pressed, or null for a room found by <paramref name="code"/>.</param>
     private void OpenDetail(RoomEntry entry, RoomRow? row, string? code)
     {
-        CloseSetup(restoreFocus: false); // e.g. a join resumed after a restart
-        CloseDetail(restoreFocus: false);
-        CloseQuickJoin(restoreFocus: false);
-        CloseFilter(restoreFocus: false); // #107
+        CloseWindows(); // e.g. a join resumed after a restart, a room that opened while waiting (#199)
         _detailOpenedFrom = row;
         _detailCode = code;
-        CloseHiddenHosts(restoreFocus: false);
-        CloseRecentPlayers(restoreFocus: false);
         _detail = new RoomDetail(entry, OnDetailJoin, () => CloseDetail(restoreFocus: true), OnHideHost, OnShowHost);
         SetListVisible(false);
         AddChild(_detail.Root);
@@ -1070,6 +1278,19 @@ internal sealed class NLoungeSubmenu : NSubmenu
         _lastFocusedControl = null;
         ActiveScreenContext.Instance.Update();
         ActiveScreenContext.Instance.FocusOnDefaultControl();
+    }
+
+    /// <summary>Closes every window that can be over the list; the focus is the caller's.</summary>
+    private void CloseWindows()
+    {
+        CloseSetup(restoreFocus: false);
+        CloseDetail(restoreFocus: false);
+        CloseQuickJoin(restoreFocus: false);
+        CloseFilter(restoreFocus: false); // #107
+        CloseHiddenHosts(restoreFocus: false);
+        CloseRecentPlayers(restoreFocus: false);
+        CloseCodeEntry(restoreFocus: false);
+        CloseSettings();
     }
 
     private void CloseDetail(bool restoreFocus)
@@ -1149,7 +1370,7 @@ internal sealed class NLoungeSubmenu : NSubmenu
             {
                 _lastView = view with { Rows = view.Rows.Where(e => e.Room.HostSteamId != host || e.Check.Verdict == JoinVerdict.Mine).ToList() };
             }
-            ShowRows(FriendsRoomsOnly);
+            ShowRows();
             UpdateHiddenButton();
             RefreshSoon();
             if (IsVisibleInTree())
@@ -1563,7 +1784,7 @@ internal sealed class NLoungeSubmenu : NSubmenu
             CloseHiddenHosts(restoreFocus: false);
             int top = GameFacts.MaxMultiplayerAscension() ?? RoomMatch.MaxAscension;
             _quickPanel = new QuickJoinPanel(LoungeSettings.Current.QuickJoin ?? MatchConditions.Any, top, PickQuick,
-                conditions => Later(() => OnQuickFind(conditions)), () => CloseQuickJoin(restoreFocus: true));
+                conditions => Later(() => OnQuickFind(conditions)), ToggleQuickWait, HostLikeThis, () => CloseQuickJoin(restoreFocus: true));
             SetListVisible(false);
             AddChild(_quickPanel.Root);
             MoveChild(_loadingOverlay, -1);
@@ -1619,7 +1840,7 @@ internal sealed class NLoungeSubmenu : NSubmenu
 
     /// <summary>
     /// [Find]: a fresh list (unless it is only seconds old), then one of the best rooms. ✔ joins at once; ⟳ opens the
-    /// room (Match Mods restarts the game); nothing asks whether to host a room with these conditions instead.
+    /// room (Match Mods restarts the game); nothing: the window offers to wait for one or to host one like it (#199).
     /// A join that fails shows the game's own reason and comes back here; that lobby is skipped for a while, so the
     /// next [Find] goes elsewhere (no chain of joins and popups).
     /// </summary>
@@ -1640,7 +1861,7 @@ internal sealed class NLoungeSubmenu : NSubmenu
                 $"{pick.TooFar} far, {pick.RecentlyFailed} failed before)" + (pick.Room is { } r ? $" -> lobby {r.Room.LobbyId} ({r.Check.Verdict}, {r.PingMs?.ToString() ?? "?"} ms)" : ""));
             if (pick.Room is not { } entry)
             {
-                await NoRoomAsync(conditions, pick);
+                _quickPanel.FoundNothing();
                 return;
             }
             if (entry.Check.Verdict == JoinVerdict.NeedsModSync)
@@ -1670,15 +1891,10 @@ internal sealed class NLoungeSubmenu : NSubmenu
         }
     }
 
-    /// <summary>"No room matches" + [Host a Room with These Conditions] (the room setup, filled from them).</summary>
-    private async Task NoRoomAsync(MatchConditions conditions, QuickJoinPick pick)
+    /// <summary>[Host One Like This] after [Find] found nothing: the room setup, filled from the conditions.</summary>
+    private void HostLikeThis(MatchConditions conditions)
     {
-        string body = LoungeText.Get("QUICK.none.body");
-        string left = QuickJoinPanel.LeftOut(pick);
-        if (left.Length > 0) body += "\n" + left;
-        bool? host = await LoungeDialogs.ConfirmAsync(LoungeText.Get("QUICK.none.title"), LoungeText.EscapeBbcode(body),
-            LoungeText.Get("QUICK.none.host"), LoungeText.Get("QUICK.none.close"));
-        if (host != true || !GodotObject.IsInstanceValid(this) || !IsVisibleInTree() || _quickPanel == null) return;
+        if (!IsVisibleInTree() || _quickPanel == null) return;
         if (!_owner.CanHostRoom()) return;
         (RoomSetup preset, string note) = HostingPreset(conditions);
         LoungeLog.Info($"quick join: host a room with the conditions ({preset.Mode?.ToString() ?? "mode to choose"}, ascension {preset.Ascension?.ToString() ?? "as last"}, {(preset.Rule != null ? "one character" : "no rule")})");
@@ -1733,12 +1949,7 @@ internal sealed class NLoungeSubmenu : NSubmenu
         try
         {
             if (_setup != null || !IsVisibleInTree()) return;
-            CloseDetail(restoreFocus: false);
-            CloseQuickJoin(restoreFocus: false);
-            CloseFilter(restoreFocus: false); // #107
-            CloseCodeEntry(restoreFocus: false);
-            CloseHiddenHosts(restoreFocus: false);
-            CloseRecentPlayers(restoreFocus: false);
+            CloseWindows(); // the settings too: the notice's [Host a Room] can be pressed over them (#199)
             _setup = new RoomSetupPanel(OnSetupNext, () => CloseSetup(restoreFocus: true), preset, presetNote);
             SetListVisible(false);
             AddChild(_setup.Root);

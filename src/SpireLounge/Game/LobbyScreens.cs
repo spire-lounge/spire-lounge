@@ -8,6 +8,7 @@ using MegaCrit.Sts2.Core.Multiplayer;
 using MegaCrit.Sts2.Core.Multiplayer.Game;
 using MegaCrit.Sts2.Core.Multiplayer.Game.Lobby;
 using MegaCrit.Sts2.Core.Multiplayer.Transport.Steam;
+using MegaCrit.Sts2.Core.Nodes;
 using MegaCrit.Sts2.Core.Nodes.Screens.MainMenu;
 using MegaCrit.Sts2.Core.Runs;
 using SpireLounge.Core;
@@ -34,6 +35,32 @@ internal static class LobbyScreens
     public static bool IsLobbyScreen(NSubmenu? screen) => screen != null && LobbyField(screen.GetType()) != null;
 
     public static object? FindLobby(NSubmenu screen) => LobbyField(screen.GetType())?.GetValue(screen);
+
+    /// <summary>
+    /// This player is in a multiplayer lobby or run now, or hosts one (#199): through the Lounge, the game's own menus or
+    /// a Steam invite. A single-player waiting room uses the same screens with another net service, so that is what counts.
+    /// </summary>
+    public static bool InMultiplayer()
+    {
+        if (Host.HostSession.Current is { Lobby.IsAlive: true }) return true;
+        if (RunManager.Instance is { IsInProgress: true } runs) return IsShared(runs.NetService);
+        if (NGame.Instance?.MainMenu?.SubmenuStack.Peek() is not { } top || !IsLobbyScreen(top)) return false;
+        return FindLobby(top) switch
+        {
+            StartRunLobby s => IsShared(s.NetService),
+            LoadRunLobby l => IsShared(l.NetService),
+            _ => false,
+        };
+    }
+
+    /// <summary>
+    /// [Embark] was pressed in a single-player waiting room (#199): the run is about to start, but the screen is still there
+    /// for a moment (a second on the first run, the random character's spin in the beta).
+    /// </summary>
+    public static bool IsEmbarking(NSubmenu screen) =>
+        IsLobbyScreen(screen) && FindLobby(screen) is StartRunLobby { Players.Count: > 0 } lobby && lobby.IsAboutToBeginGame();
+
+    private static bool IsShared(INetGameService? net) => net?.Type is NetGameType.Host or NetGameType.Client;
 
     /// <summary>The beta's Blitz waiting room (#172), by the type's name: the public game has no such type.</summary>
     public static bool IsBlitz(NSubmenu? screen) => screen?.GetType().Name == "NBlitzScreen";

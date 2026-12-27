@@ -8,8 +8,9 @@ namespace SpireLounge.UI;
 
 /// <summary>
 /// "Chat: ☐ Room Chat · Ask the Host" (#151): one line in the room setup and in the hosting settings,
-/// the room's chat switch (<see cref="Core.Chat.RoomChat"/>). Off by default, not remembered; in the hosting settings a
-/// change is in effect at once for everyone in the room. The hint after it says what the choice means.
+/// the room's chat switch (<see cref="Core.Chat.RoomChat"/>). Off by default; [Host a Room] starts with the last room's
+/// (#205). In the hosting settings a change is in effect at once for everyone in the room. The hint after it says what
+/// the choice means.
 /// </summary>
 internal sealed class RoomChatRow
 {

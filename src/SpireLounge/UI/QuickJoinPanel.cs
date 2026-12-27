@@ -20,6 +20,9 @@ namespace SpireLounge.UI;
 /// <para>#107: the same window is the list's [Filter] (<see cref="ForFilter"/>): the same conditions over the whole
 /// ascension range, a "Join" line (◀ all rooms / joinable only / joinable · Match Mods too ▶, in place of the Match Mods
 /// line) and "free seat only", every change applied to the list at once; [Done] and [Reset] instead of [Find] and [Cancel].</para>
+/// <para>#199: when [Find] finds nothing, the ways on take its place: [Wait for a Room] (or [Stop Waiting], while the
+/// player waits with these conditions) and [Host One Like This], next to [Cancel]. [Find] comes back when a condition
+/// changes or a room fits.</para>
 /// </summary>
 internal sealed class QuickJoinPanel
 {
@@ -78,15 +81,33 @@ internal sealed class QuickJoinPanel
     private readonly Label _left;
     private readonly NButton _findButton;
     private readonly NButton _cancelButton;
+
+    // #199: in [Find]'s place after it found nothing. Null on the filter.
+    private readonly NButton? _waitButton;
+    private readonly Label? _waitLabel;
+    private readonly NButton? _hostButton;
+    private bool _foundNothing;
     private readonly NBackButton? _back;
 
     /// <param name="conditions">The conditions to start with (the last ones used).</param>
     /// <param name="myMaxAscension">This player's highest multiplayer ascension; the range stops there.</param>
     /// <param name="evaluate">Counts the rooms that fit, from the list as it is now.</param>
+    /// <param name="onWait">[Wait for a Room] / [Stop Waiting] (#199).</param>
+    /// <param name="onHost">[Host One Like This]: the room setup, filled from the conditions.</param>
     public QuickJoinPanel(MatchConditions conditions, int myMaxAscension, Func<MatchConditions, QuickJoinPick> evaluate,
-        Action<MatchConditions> onFind, Action onCancel)
+        Action<MatchConditions> onFind, Action<MatchConditions> onWait, Action<MatchConditions> onHost, Action onCancel)
         : this(conditions, myMaxAscension, evaluate, onFind, onCancel, filter: null, null, null, null)
     {
+        _waitButton = UiKit.TextButton("", new Vector2(310, 78), primary: true, () => Later(() => onWait(Conditions)), out _waitLabel);
+        _waitButton.Name = "QuickWait";
+        UiKit.Place(_waitButton, 0.5f, 1, 0.5f, 1, -530, -167, -220, -89);
+        Root.AddChild(_waitButton);
+        _hostButton = UiKit.TextButton(LoungeText.Get("QUICK.none.host"), new Vector2(410, 78), primary: true, () => Later(() => onHost(Conditions)), out Label hostLabel);
+        _hostButton.Name = "QuickHost";
+        UiKit.Place(_hostButton, 0.5f, 1, 0.5f, 1, -205, -167, 205, -89);
+        Root.AddChild(_hostButton);
+        UiKit.FitTogether(_waitLabel, hostLabel);
+        ShowButtons();
     }
 
     /// <summary>
@@ -273,6 +294,7 @@ internal sealed class QuickJoinPanel
 
         // How many rooms fit, live.
         _count = UiKit.Label("", UiKit.BoldFont, 30, UiKit.Good, minSize: 18, outline: 10, outlineColor: new Color(0, 0, 0, 0.6f));
+        _count.Name = "QuickCount";
         _count.HorizontalAlignment = HorizontalAlignment.Center;
         column.AddChild(_count);
         _left = RoomSetupPanel.Text("", 22, UiKit.Muted);
@@ -317,7 +339,48 @@ internal sealed class QuickJoinPanel
 
     private static void Later(Action action) => Callable.From(action).CallDeferred();
 
-    public Control DefaultFocus => _findButton;
+    public Control DefaultFocus => _foundNothing && _waitButton != null ? _waitButton : _findButton;
+
+    /// <summary>#199: [Find] found nothing: [Wait for a Room] · [Host One Like This] in its place.</summary>
+    public void FoundNothing()
+    {
+        if (_foundNothing || !GodotObject.IsInstanceValid(Root)) return;
+        _foundNothing = true;
+        ShowButtons();
+        LinkFocus();
+    }
+
+    /// <summary>
+    /// [Find] · [Cancel], or the three after a search that found nothing. A pad's focus on a button that goes moves to
+    /// the one that takes its place.
+    /// </summary>
+    private void ShowButtons()
+    {
+        if (_waitButton == null || _hostButton == null || _waitLabel == null) return;
+        bool waiting = Wait.WaitSession.Request is { FromList: false } r && r.Conditions.Equals(Conditions);
+        UiKit.SetText(_waitLabel, LoungeText.Get(waiting ? "WAIT.stop" : "WAIT.start"));
+        bool focusGoes = (_foundNothing ? _findButton.HasFocus() : _waitButton.HasFocus() || _hostButton.HasFocus());
+        _findButton.Visible = !_foundNothing;
+        _waitButton.Visible = _hostButton.Visible = _foundNothing;
+        if (_foundNothing) UiKit.Place(_cancelButton, 0.5f, 1, 0.5f, 1, 220, -167, 530, -89);
+        else UiKit.Place(_cancelButton, 0.5f, 1, 0.5f, 1, 20, -167, 335, -89);
+        if (focusGoes) DefaultFocus.GrabFocus();
+    }
+
+    /// <summary>#199: the wait started or ended elsewhere (the marker's ✕): [Wait for a Room] or [Stop Waiting].</summary>
+    public void WaitChanged()
+    {
+        if (_foundNothing && GodotObject.IsInstanceValid(Root)) ShowButtons();
+    }
+
+    /// <summary>The conditions changed or a room fits now: [Find] again.</summary>
+    private void FindAgain()
+    {
+        if (!_foundNothing) return;
+        _foundNothing = false;
+        ShowButtons();
+        LinkFocus();
+    }
 
     /// <summary>Call once <see cref="Root"/> is in the tree, and again when the Lounge comes back on top with the panel open.</summary>
     public void Activate()
@@ -358,12 +421,16 @@ internal sealed class QuickJoinPanel
         QuickJoinPick pick = _evaluate!(Conditions);
         if (pick.Candidates > 0)
         {
+            FindAgain(); // #199
             UiKit.SetText(_count, LoungeText.Count("QUICK.count", pick.Candidates, ("count", pick.Candidates)));
             _count.AddThemeColorOverride("font_color", UiKit.Good);
         }
         else
         {
-            UiKit.SetText(_count, LoungeText.Get("QUICK.countNone"));
+            // #199: with the people who wait for one, a reason to host.
+            string none = LoungeText.Get("QUICK.countNone");
+            int people = Wait.WaitCrowd.Others;
+            UiKit.SetText(_count, people > 0 ? $"{none}  ·  {LoungeText.Format("WAIT.people", ("count", people))}" : none);
             _count.AddThemeColorOverride("font_color", UiKit.Cream);
         }
         UiKit.SetText(_left, LeftOut(pick));
@@ -416,6 +483,7 @@ internal sealed class QuickJoinPanel
                 };
                 _onFilterChanged!(Filter);
             }
+            FindAgain(); // #199: other conditions, not searched for yet
             ShowConditions();
             ShowCount();
         }
@@ -524,6 +592,8 @@ internal sealed class QuickJoinPanel
             if (_freeSeat != null) join.Add(_freeSeat);
             if (join.Count > 0) lines.Add(join);
         }
-        FocusLines.Link(lines, new List<Control> { _findButton, _cancelButton });
+        FocusLines.Link(lines, _foundNothing && _waitButton != null && _hostButton != null
+            ? new List<Control> { _waitButton, _hostButton, _cancelButton } // #199
+            : new List<Control> { _findButton, _cancelButton });
     }
 }

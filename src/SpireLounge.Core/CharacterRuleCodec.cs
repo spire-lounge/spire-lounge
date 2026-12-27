@@ -144,7 +144,7 @@ public static class CharacterRuleCodec
         return CharacterRules.Normalize(rule, catalog);
     }
 
-    private static bool IsId(string s)
+    internal static bool IsId(string s)
     {
         if (s.Length == 0 || s.Length > MaxIdLength) return false;
         foreach (char c in s)

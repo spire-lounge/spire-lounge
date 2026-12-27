@@ -10,7 +10,8 @@ namespace SpireLounge.UI;
 /// <summary>
 /// "Quick Join: ☑ Let players in by Quick Join" (#25): one line in the room setup and in the hosting
 /// settings. Only a Lounge-public room is ever a quick-join candidate, so for friends-only and code-only rooms the line
-/// is dimmed with the reason; the choice is kept for when the room goes public. On by default, not remembered.
+/// is dimmed with the reason; the choice is kept for when the room goes public. On by default; [Host a Room] starts with the
+/// last room's (#205).
 /// </summary>
 internal sealed class RandomMatchRow
 {
@@ -57,6 +58,15 @@ internal sealed class RandomMatchRow
     {
         add => _note.StopChanged += value;
         remove => _note.StopChanged -= value;
+    }
+
+    /// <summary>Shows <paramref name="value"/> without telling the listener (#205: [Reset]).</summary>
+    public void SetValue(bool value)
+    {
+        if (value == _value) return;
+        _value = value;
+        if (Tickbox.IsNodeReady()) Tickbox.IsTicked = value;
+        Show(_visibility);
     }
 
     /// <summary>Dims the line, with the reason, unless the room is Lounge public.</summary>

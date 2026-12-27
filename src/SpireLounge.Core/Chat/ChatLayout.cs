@@ -379,7 +379,7 @@ public static class ChatScreens
             new ScreenBox(467, 913, 1453, 991),   // [Join] / [Match Mods] / [Close] (three at most)
         },
         [LoungeView.Setup] = new[] { LoungeBack, new ScreenBox(190, 200, 1730, 900), LoungeTwoButtons },
-        [LoungeView.QuickJoin] = new[] { LoungeBack, new ScreenBox(190, 150, 1730, 900), LoungeTwoButtons },
+        [LoungeView.QuickJoin] = new[] { LoungeBack, new ScreenBox(190, 150, 1730, 900), new ScreenBox(430, 913, 1490, 991) }, // #199: three buttons after a search that found nothing
         [LoungeView.Filter] = new[] { LoungeBack, new ScreenBox(190, 150, 1730, 900), LoungeTwoButtons }, // #107: the same window
         // Grows with rooms sharing a code: downward to the buttons, then upward.
         [LoungeView.CodeEntry] = new[] { LoungeBack, new ScreenBox(520, 150, 1400, 900), LoungeTwoButtons },

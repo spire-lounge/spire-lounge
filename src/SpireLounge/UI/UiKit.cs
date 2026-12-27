@@ -162,6 +162,20 @@ internal static class UiKit
     public static NButton TextButton(string text, Vector2 size, bool primary, Action onPressed) =>
         TextButton(text, size, primary, onPressed, out _);
 
+    private static readonly StringName PrimaryMeta = "spire_lounge_primary";
+
+    private static Color Tint(NButton button, bool hover) => button.GetMeta(PrimaryMeta).AsBool()
+        ? hover ? PrimaryButtonHoverTint : PrimaryButtonTint
+        : hover ? ButtonHoverTint : ButtonTint;
+
+    /// <summary>#199: a <see cref="TextButton(string, Vector2, bool, Action)"/> that becomes the main one of its screen, or no longer is.</summary>
+    public static void SetPrimary(NButton button, bool primary)
+    {
+        if (button.GetMeta(PrimaryMeta).AsBool() == primary) return;
+        button.SetMeta(PrimaryMeta, primary);
+        if (button.GetChild(0) is TextureRect image) image.SelfModulate = Tint(button, button.HasFocus());
+    }
+
     /// <inheritdoc cref="TextButton(string, Vector2, bool, Action)"/>
     public static NButton TextButton(string text, Vector2 size, bool primary, Action onPressed, out Label label, int fontSize = 34)
     {
@@ -173,15 +187,14 @@ internal static class UiKit
             FocusMode = Control.FocusModeEnum.All,
             MouseFilter = Control.MouseFilterEnum.Stop,
         };
-        Color tint = primary ? PrimaryButtonTint : ButtonTint;
-        Color hover = primary ? PrimaryButtonHoverTint : ButtonHoverTint;
+        button.SetMeta(PrimaryMeta, primary);
 
         var image = new TextureRect
         {
             Texture = ResourceLoader.Load<Texture2D>(ButtonTexture),
             ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
             StretchMode = TextureRect.StretchModeEnum.Scale,
-            SelfModulate = tint,
+            SelfModulate = Tint(button, hover: false),
             MouseFilter = Control.MouseFilterEnum.Ignore,
         };
         image.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
@@ -202,7 +215,7 @@ internal static class UiKit
             tween?.Kill();
             tween = button.CreateTween().SetParallel();
             tween.TweenProperty(button, "scale", on ? new Vector2(1.05f, 1.05f) : Vector2.One, 0.25).SetEase(Tween.EaseType.Out).SetTrans(Tween.TransitionType.Cubic);
-            tween.TweenProperty(image, "self_modulate", on ? hover : tint, 0.25);
+            tween.TweenProperty(image, "self_modulate", Tint(button, on), 0.25);
         }
         button.Connect(NClickableControl.SignalName.Focused, Callable.From<NClickableControl>(_ => Animate(true)));
         button.Connect(NClickableControl.SignalName.Unfocused, Callable.From<NClickableControl>(_ => Animate(false)));
@@ -362,6 +375,14 @@ internal static class UiKit
         if (label.GetThemeFontSize(ThemeConstants.Label.FontSize) != size) label.AddThemeFontSizeOverride(ThemeConstants.Label.FontSize, size);
     }
 
+
+    /// <summary>The box a label on one line needs to show all its text at full size: what <see cref="FitText"/> measures, in whole pixels.</summary>
+    public static float FullWidth(Label label)
+    {
+        if (string.IsNullOrEmpty(label.Text) || label.GetThemeFont(ThemeConstants.Label.Font) is not { } font) return 0;
+        int size = label is MegaLabel mega ? mega.MaxFontSize : label.GetThemeFontSize(ThemeConstants.Label.FontSize);
+        return MathF.Ceiling(font.GetStringSize(label.Text, HorizontalAlignment.Left, -1, size).X) + label.GetThemeConstant(ThemeConstants.Label.OutlineSize);
+    }
 
     private const string GroupMaxMeta = "sl_group_max";
 

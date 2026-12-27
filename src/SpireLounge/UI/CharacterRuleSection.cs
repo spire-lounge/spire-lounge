@@ -66,7 +66,7 @@ internal sealed class CharacterRuleSection
         _target = target;
         _applies = target.Applies;
         _catalog = target.Catalog;
-        _singleValue = _catalog.All.FirstOrDefault() ?? "";
+        _singleValue = FirstCharacter;
 
         var box = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
         box.AddThemeConstantOverride("separation", 4);
@@ -190,6 +190,30 @@ internal sealed class CharacterRuleSection
             Load(_target.Rule);
             ShowKind();
         }
+        ShowNote();
+    }
+
+    private string FirstCharacter => _catalog.All.FirstOrDefault() ?? "";
+
+    /// <summary>
+    /// True while the choices on screen are the free ones: no kind (even one that says nothing yet), no "no duplicates".
+    /// </summary>
+    public bool ShowsFree => _kindValue == CharacterRuleKind.Free && !_uniqueValue;
+
+    /// <summary>
+    /// Shows the target's rule as if this section had just opened (#205: [Reset]): a kind still waiting to settle is
+    /// dropped, and so are the characters picked under the other kinds, which <see cref="Load"/> keeps.
+    /// </summary>
+    public void Reload()
+    {
+        if (!_applies) return;
+        _kindPending = false;
+        _kindTimer?.Stop();
+        _singleValue = FirstCharacter;
+        Array.Clear(_seatValues);
+        _bannedValues.Clear();
+        Load(_target.Rule);
+        ShowKind();
         ShowNote();
     }
 

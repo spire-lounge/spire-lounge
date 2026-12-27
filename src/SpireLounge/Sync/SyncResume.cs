@@ -185,7 +185,7 @@ internal static class SyncResume
     {
         if (_offering || !StartupHandled) return;
         SyncSession? session = SyncFiles.LoadSession();
-        RevertStep step = RevertPrompt.Decide(session, LoungeSettings.Current.ReturnPolicy, inRoom: InRoom(), joinRunning: JoinRunning);
+        RevertStep step = RevertPrompt.Decide(session, LoungeSettings.Current.ReturnPolicy, inRoom: InRoom(), joinRunning: JoinRunning || LoungeMenu.OpeningToJoin);
         if (step == RevertStep.Nothing) return;
         LoungeLog.Info($"sync: {step} for the matched setup of lobby {session!.LobbyId} ({where})");
         switch (step)

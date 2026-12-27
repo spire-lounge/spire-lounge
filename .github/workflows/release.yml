@@ -1,0 +1,76 @@
+name: Release
+
+# Puts a zip on the Releases page. It is not built here: building needs the game's files. The maintainer's script leaves
+# the zip and the notes in a draft release, which only people with write access see, and starts this by hand. The numbers
+# it is started with must fit the draft and the version's commit, or nothing is published.
+# No actions made by others are used, and no code from this repository is run.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version, like 1.2.0'
+        required: true
+      commit:
+        description: 'Commit of that version, all 40 digits'
+        required: true
+      draft:
+        description: 'Id of the draft release that holds the zip'
+        required: true
+      sha256:
+        description: 'SHA-256 of the zip'
+        required: true
+
+permissions: {}
+
+concurrency: release
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  release:
+    if: github.repository == 'spire-lounge/spire-lounge' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      # Inputs reach the scripts below only as variables, never as part of their text.
+      VERSION: ${{ inputs.version }}
+      COMMIT: ${{ inputs.commit }}
+      DRAFT: ${{ inputs.draft }}
+      SHA256: ${{ inputs.sha256 }}
+    steps:
+      - name: Check the inputs
+        run: |
+          stop() { echo "::error::$1"; exit 1; }
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || stop "version is not like 1.2.0"
+          [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || stop "commit is not 40 digits"
+          [[ "$DRAFT" =~ ^[0-9]+$ ]] || stop "draft is not a number"
+          [[ "$SHA256" =~ ^[0-9a-f]{64}$ ]] || stop "sha256 is not 64 digits"
+
+      - name: Check the commit and the tag
+        run: |
+          stop() { echo "::error::$1"; exit 1; }
+          message="$(gh api "repos/$GH_REPO/commits/$COMMIT" --jq '.commit.message')"
+          [[ "$message" == "Spire Lounge $VERSION" ]] || stop "that is not the commit of $VERSION"
+          tags="$(gh api "repos/$GH_REPO/git/matching-refs/tags/v$VERSION" --jq '.[].ref')"
+          if grep -qxF "refs/tags/v$VERSION" <<< "$tags"; then stop "the tag v$VERSION is there already"; fi
+
+      - name: Get the zip and the notes
+        run: |
+          stop() { echo "::error::$1"; exit 1; }
+          zip="SpireLounge-$VERSION.zip"
+          draft="$(gh api "repos/$GH_REPO/releases/$DRAFT" --jq '[.draft, .tag_name, (.assets | length), .assets[0].name] | map(tostring) | join(" ")')"
+          [[ "$draft" == "true upload-$VERSION 1 $zip" ]] || stop "that is not the draft of $VERSION"
+          gh api "repos/$GH_REPO/releases/$DRAFT" --jq '.body' > notes.md
+          asset="$(gh api "repos/$GH_REPO/releases/$DRAFT" --jq '.assets[0].id')"
+          gh api -H "Accept: application/octet-stream" "repos/$GH_REPO/releases/assets/$asset" > "$zip"
+          echo "$SHA256  $zip" | sha256sum --check --strict || stop "the zip has another SHA-256"
+
+      - name: Publish
+        run: gh release create "v$VERSION" "SpireLounge-$VERSION.zip" --target "$COMMIT" --title "Spire Lounge $VERSION" --notes-file notes.md --latest

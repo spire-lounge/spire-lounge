@@ -19,6 +19,7 @@ namespace SpireLounge.Core;
 /// <param name="AllowLowerUnlock">Take players whose ascension unlock is below the room's and keep the room's ascension (#58; off unless the host turns it on).</param>
 /// <param name="Kicked">Players the host sent away before a restart (#72; a reopened room only).</param>
 /// <param name="RoomChat">The room chat and "ask the host" (#151; off unless the host turns it on).</param>
+/// <param name="Remember">The next [Host a Room] starts like this room (#205, <see cref="LastRoom"/>): set by [Host a Room] itself, not by quick-join conditions.</param>
 public sealed record RoomSetup(
     RoomVisibility Visibility,
     string Title,
@@ -29,7 +30,8 @@ public sealed record RoomSetup(
     int? Ascension = null,
     bool AllowLowerUnlock = false,
     IReadOnlyList<ulong>? Kicked = null,
-    bool RoomChat = Chat.RoomChat.NewRoom);
+    bool RoomChat = Chat.RoomChat.NewRoom,
+    bool Remember = false);
 
 /// <summary>What a <see cref="RoomSetup"/> becomes in the lobby the player actually opened.</summary>
 /// <param name="Visibility">Who can join.</param>
@@ -87,7 +89,8 @@ public static class RoomSetups
     public static RoomSetup FromReopen(RoomReopen reopen) =>
         new(reopen.Visibility, reopen.Title ?? "", reopen.Rule, reopen.Code, reopen.RandomMatch, Ascension: HostAscensions.Bounded(reopen.Ascension),
             AllowLowerUnlock: reopen.AllowLowerUnlock, Kicked: reopen.Kicked == null ? null : BlockList.Parse(reopen.Kicked), // #72
-            RoomChat: reopen.RoomChat); // #151: the same room keeps its switch
+            RoomChat: reopen.RoomChat, // #151: the same room keeps its switch
+            Remember: reopen.Remember); // #205: and stays the remembered one, or not
 }
 
 /// <summary>

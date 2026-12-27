@@ -147,6 +147,7 @@ internal sealed class HostSession
         CharacterRuleHost.Attach(session);
         AscensionAllow.AttachHost(session);
         if (plan != null) session.Apply(plan);
+        session.StartRemembering(setup);
         session.LogLobbyState("hosted");
         return session;
     }
@@ -176,6 +177,28 @@ internal sealed class HostSession
         }
         bool ok = plan.Visibility == Visibility || SetVisibility(plan.Visibility);
         LoungeLog.Info($"room setup applied: {plan.Visibility}{(ok ? "" : " (Steam refused; friends only)")}");
+    }
+
+    /// <summary>
+    /// True for a room the next [Host a Room] starts like (#205, <see cref="LastRooms.Remembers"/>): opened from [Host a
+    /// Room], or that same room reopened after [Apply and Quit].
+    /// </summary>
+    public bool Remembered { get; private set; }
+
+    /// <summary>
+    /// After the setup is applied: a new room is remembered as the host set it up, even where the lobby can't use all of
+    /// it (a daily run has no character rule). A reopened room is remembered already; both follow later changes.
+    /// </summary>
+    private void StartRemembering(RoomSetup? setup)
+    {
+        Remembered = LastRooms.Remembers(setup, LobbyScreens.Stage(Lobby.Lobby));
+        if (Remembered && setup!.Code == null) LastRoomStore.Save(LastRooms.Of(setup));
+    }
+
+    /// <summary>The host changed one thing in the hosting settings.</summary>
+    private void Remember(Func<LastRoom, LastRoom> change)
+    {
+        if (Remembered) LastRoomStore.Change(change);
     }
 
     private const double RuleDroppedNoticeSeconds = 15;
@@ -211,6 +234,7 @@ internal sealed class HostSession
             _lobbyType = ok ? "FriendsOnly (Lounge: back from public)" : "Public? (Lounge: SetLobbyType(FriendsOnly) refused)";
             LoungeLog.Info($"lobby {Lobby.LobbyId.m_SteamID} back to friends only (SetLobbyType={ok})");
             LogLobbyState("friends only");
+            Remember(r => r with { Visibility = visibility });
             return ok;
         }
 
@@ -237,6 +261,7 @@ internal sealed class HostSession
             ? $"listed lobby {Lobby.LobbyId.m_SteamID} in the Lounge, room code {RoomCodeShow.ForLog(Code)}"
             : $"lobby {Lobby.LobbyId.m_SteamID} is code only, room code {RoomCodeShow.ForLog(Code)}");
         LogLobbyState(visibility.ToString());
+        Remember(r => r with { Visibility = visibility });
         return true;
     }
 
@@ -446,8 +471,9 @@ internal sealed class HostSession
     // ───────────────────────────── character rule (#30) ─────────────────────────────
 
     /// <summary>
-    /// The host's character rule for this room (#30). Every room starts free, like the base game; the rule is not
-    /// remembered for the next room (a room that comes back after [Apply and Quit] keeps it, <see cref="RoomReopen"/>).
+    /// The host's character rule for this room (#30). Free, like the base game, unless the room setup brings one: the next
+    /// [Host a Room] starts with the last room's (#205), and a room that comes back after [Apply and Quit] keeps its own
+    /// (<see cref="RoomReopen"/>).
     /// </summary>
     public CharacterRule CharacterRule { get; private set; } = CharacterRule.Free;
 
@@ -480,11 +506,12 @@ internal sealed class HostSession
         CharacterRuleHost.EnforceNow(this);
         CharacterRuleLock.RefreshCurrent(); // the host's own buttons (#31)
         CharacterRuleChanged?.Invoke();
+        Remember(r => r with { Rule = rule });
     }
 
     /// <summary>
-    /// Whether [Quick Join] may bring players into this room (#25, <c>sl.rm</c>). On for every new room; only a Lounge
-    /// public room is ever a quick-join candidate, so the setting matters there. A reopened room keeps it.
+    /// Whether [Quick Join] may bring players into this room (#25, <c>sl.rm</c>). On unless the room setup says otherwise;
+    /// only a Lounge public room is ever a quick-join candidate, so the setting matters there. A reopened room keeps it.
     /// </summary>
     public bool RandomMatch { get; private set; } = true;
 
@@ -494,12 +521,14 @@ internal sealed class HostSession
         RandomMatch = allowed;
         LoungeLog.Info("random matching " + (allowed ? "allowed" : "off"));
         Sync();
+        Remember(r => r with { RandomMatch = allowed });
     }
 
     /// <summary>
-    /// "Take players with a lower ascension unlock" (#58, <c>sl.al</c>). Off for every new room (the room's ascension is
-    /// then the game's: the lowest unlock among the players, and the Lounge blocks lower unlocks before they join). On:
-    /// they can join, and the room keeps the host's ascension (<see cref="AscensionAllow"/>). A reopened room keeps it.
+    /// "Take players with a lower ascension unlock" (#58, <c>sl.al</c>). Off unless the room setup says otherwise (the
+    /// room's ascension is then the game's: the lowest unlock among the players, and the Lounge blocks lower unlocks
+    /// before they join). On: they can join, and the room keeps the host's ascension (<see cref="AscensionAllow"/>).
+    /// A reopened room keeps it.
     /// </summary>
     public bool AllowLowerUnlock { get; private set; }
 
@@ -510,12 +539,13 @@ internal sealed class HostSession
         LoungeLog.Info("lower ascension unlocks " + (allowed ? "allowed: the room keeps the host's ascension" : "not allowed"));
         Sync();
         AscensionAllow.Recompute(Lobby.Lobby); // the cap follows at once (off: the game's lowest unlock again)
+        Remember(r => r with { AllowLowerUnlock = allowed });
     }
 
     /// <summary>
-    /// The room chat and "ask the host" (#151, <c>sl.rc</c>, <see cref="Core.Chat.RoomChat"/>). Off for every new room
-    /// (not remembered); a reopened room keeps it. In effect at once for everyone: the players' Lounges read the key,
-    /// and the ask lobby opens or closes at the chat's next tick (<see cref="Chat.AskSession"/>).
+    /// The room chat and "ask the host" (#151, <c>sl.rc</c>, <see cref="Core.Chat.RoomChat"/>). Off unless the room
+    /// setup says otherwise (#205: the last room's switch); a reopened room keeps it. In effect at once for everyone: the
+    /// players' Lounges read the key, and the ask lobby opens or closes at the chat's next tick (<see cref="Chat.AskSession"/>).
     /// </summary>
     public bool RoomChat { get; private set; } = Core.Chat.RoomChat.NewRoom;
 
@@ -528,6 +558,7 @@ internal sealed class HostSession
         RoomChat = on;
         LoungeLog.Info("room chat and questions " + (on ? "on" : "off"));
         Sync();
+        Remember(r => r with { RoomChat = on });
         try
         {
             RoomChatChanged?.Invoke();

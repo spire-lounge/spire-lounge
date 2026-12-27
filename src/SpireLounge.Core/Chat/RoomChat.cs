@@ -8,14 +8,15 @@ namespace SpireLounge.Core.Chat;
 /// <item>the room chat (the waiting room's and the run's "Room" tab, <see cref="ChatChannelKind.Room"/>), and</item>
 /// <item>"ask the host" (<see cref="AskChat"/>: the host opens no ask lobby, so the room detail has no [Ask the Host]).</item>
 /// </list>
-/// A new room is off (many players talk by drawing on the map); the switch is not remembered between rooms, only kept by
-/// the same room reopened after [Apply and Quit]. It travels as <see cref="LobbyKeys.RoomChat"/>; no key = on, so a
-/// room of an older Lounge (or a lobby without Lounge data) chats as before. Each receiver judges for itself: room lines
-/// that arrive while the switch is off are dropped. The Lounge chat rooms (#66 C) are outside any room and stay.
+/// Off until the host turns it on (many players talk by drawing on the map). The next [Host a Room] starts with the last
+/// room's switch (#205, <see cref="LastRoom"/>), and the same room reopened after [Apply and Quit] keeps it. It travels as
+/// <see cref="LobbyKeys.RoomChat"/>; no key = on, so a room of an older Lounge (or a lobby without Lounge data) chats as
+/// before. Each receiver judges for itself: room lines that arrive while the switch is off are dropped. The Lounge chat
+/// rooms (#66 C) are outside any room and stay.
 /// </summary>
 public static class RoomChat
 {
-    /// <summary>A new room starts with the room chat off.</summary>
+    /// <summary>A new room starts with the room chat off, unless [Host a Room] remembers it on (#205).</summary>
     public const bool NewRoom = false;
 
     /// <summary>The value written to <see cref="LobbyKeys.RoomChat"/>.</summary>

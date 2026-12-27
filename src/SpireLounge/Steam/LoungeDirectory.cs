@@ -28,7 +28,14 @@ internal static class LoungeDirectory
     // Rooms Steam's search left out once are kept for one more refresh (#16, test-002 observation 3).
     private static readonly RoomPresence Presence = new();
 
-    public static async Task<RoomListView> FetchAsync(bool friendsOnly)
+    /// <summary>#199: the last line a wait's search wrote, so hours of the same answer are one line in the log.</summary>
+    private static string? _lastWaitLog;
+
+    /// <param name="forWait">
+    /// #199: a wait's own search, in the menus or during a single-player run. The same list by the same rules; it is only
+    /// logged when its answer differs from the wait's last one.
+    /// </param>
+    public static async Task<RoomListView> FetchAsync(bool friendsOnly, bool forWait = false)
     {
         await OneRequest.WaitAsync();
         try
@@ -53,12 +60,15 @@ internal static class LoungeDirectory
             // Hosts blocked on Steam or hidden in the Lounge (#26) leave here, so quick join (#25) never picks them either.
             RoomListView view = RoomList.Build(all, me, now, EstimatePing, isFriend: IsFriend, friendsOnly: friendsOnly,
                 isBlocked: IsBlocked, isHidden: BlockListStore.Current.IsBlocked, isRecent: RecentPlayerStore.IsRecent);
-            LoungeLog.Info($"list: {found.m_nLobbiesMatching} lobbies, {view.Rows.Count} shown, {view.HiddenOtherVersion} other version{(view.HiddenVersionBranch != GameBranch.Unknown ? $" ({view.HiddenVersionBranch})" : "")}, {view.HiddenStale} stale" +
+            string log = $"list: {found.m_nLobbiesMatching} lobbies, {view.Rows.Count} shown, {view.HiddenOtherVersion} other version{(view.HiddenVersionBranch != GameBranch.Unknown ? $" ({view.HiddenVersionBranch})" : "")}, {view.HiddenStale} stale" +
                 (friendsOnly ? $", {view.HiddenNotFriend} not friends" : "") +
                 (view.HiddenByPlayer > 0 ? $", {view.HiddenByPlayer} hidden by the player" : "") +
                 (view.HiddenBlocked > 0 ? $", {view.HiddenBlocked} blocked on Steam" : "") +
                 (carried.Count > 0 ? $", {carried.Count} kept (missing from this search)" : "") +
-                friendLog);
+                friendLog;
+            if (!forWait) LoungeLog.Info(log);
+            else if (log != _lastWaitLog) LoungeLog.Info("waiting: " + log);
+            if (forWait) _lastWaitLog = log;
             foreach (RoomInfo r in carried) ProbeMissing(r);
             return view;
         }
@@ -186,6 +196,36 @@ internal static class LoungeDirectory
                     members, limit > 0 ? limit : Core.Chat.LoungeChatRooms.MaxMembers, protocol));
             }
             return rooms;
+        }
+        finally
+        {
+            OneRequest.Release();
+        }
+    }
+
+    /// <summary>
+    /// The lobbies the people who wait for a room are in (#199): Invisible ones with <c>sl.kind=wait</c>, worldwide, full ones
+    /// too (their numbers count). Like the chat rooms' search in everything else.
+    /// </summary>
+    public static async Task<List<WaitLobbyFound>> FindWaitLobbiesAsync()
+    {
+        await OneRequest.WaitAsync();
+        try
+        {
+            SteamMatchmaking.AddRequestLobbyListStringFilter(LobbyKeys.Kind, WaitLobbies.Kind, ELobbyComparison.k_ELobbyComparisonEqual);
+            SteamMatchmaking.AddRequestLobbyListDistanceFilter(ELobbyDistanceFilter.k_ELobbyDistanceFilterWorldwide);
+            SteamMatchmaking.AddRequestLobbyListResultCountFilter(WaitLobbies.SearchResults);
+            LobbyMatchList_t found = await SteamCall.Await<LobbyMatchList_t>(SteamMatchmaking.RequestLobbyList(), TimeSpan.FromSeconds(15));
+            var lobbies = new List<WaitLobbyFound>();
+            for (int i = 0; i < found.m_nLobbiesMatching; i++)
+            {
+                CSteamID id = SteamMatchmaking.GetLobbyByIndex(i);
+                int.TryParse(SteamMatchmaking.GetLobbyData(id, LobbyKeys.Protocol), out int protocol);
+                int limit = SteamMatchmaking.GetLobbyMemberLimit(id);
+                lobbies.Add(new WaitLobbyFound(id.m_SteamID, SteamMatchmaking.GetNumLobbyMembers(id),
+                    limit > 0 ? limit : WaitLobbies.MaxMembers, protocol, SteamMatchmaking.GetLobbyData(id, LobbyKeys.WaitCounts)));
+            }
+            return lobbies;
         }
         finally
         {
@@ -434,10 +474,13 @@ internal static class LoungeDirectory
     }
 
     /// <summary>Round-trip estimate from the host's published ping location, without connecting (design doc §5.4).</summary>
-    public static int? EstimatePing(RoomInfo room)
+    public static int? EstimatePing(RoomInfo room) => PingTo(room.PingLocation);
+
+    /// <summary>The same for anyone who published where they are (#199). Too long to be one = unknown.</summary>
+    public static int? PingTo(string? pingLocation)
     {
-        if (string.IsNullOrEmpty(room.PingLocation)) return null;
-        if (!SteamNetworkingUtils.ParsePingLocationString(room.PingLocation, out SteamNetworkPingLocation_t location)) return null;
+        if (string.IsNullOrEmpty(pingLocation) || pingLocation.Length > LobbyLimits.PingLocationMaxBytes) return null;
+        if (!SteamNetworkingUtils.ParsePingLocationString(pingLocation, out SteamNetworkPingLocation_t location)) return null;
         int ms = SteamNetworkingUtils.EstimatePingTimeFromLocalHost(ref location);
         return ms < 0 ? null : ms;
     }

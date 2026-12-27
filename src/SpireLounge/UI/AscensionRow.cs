@@ -129,6 +129,13 @@ internal sealed class AscensionRow
         AllowLower = tick;
     }
 
+    /// <summary>Shows <paramref name="value"/> in the tickbox without telling the listener (#205: [Reset]).</summary>
+    public void SetAllowLower(bool value)
+    {
+        _allowLowerValue = value;
+        if (AllowLower is { } tick && tick.IsNodeReady()) tick.IsTicked = value;
+    }
+
     /// <summary>Shows or hides the tickbox (it means nothing where the host doesn't pick the ascension).</summary>
     /// <returns>True when the controller stops on this line changed.</returns>
     public bool ShowAllowLower(bool shown)

@@ -150,7 +150,7 @@ public enum RevertStep
 public static class RevertPrompt
 {
     /// <param name="inRoom">The player is in a lobby or a run right now.</param>
-    /// <param name="joinRunning">The post-restart join is still going on.</param>
+    /// <param name="joinRunning">The post-restart join is still going on, or the Lounge opens to join a room (#199).</param>
     public static RevertStep Decide(SyncSession? session, RevertPolicy policy, bool inRoom, bool joinRunning)
     {
         if (session == null || inRoom || joinRunning) return RevertStep.Nothing;

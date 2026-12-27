@@ -285,7 +285,7 @@ internal sealed class RoomDetail
         if (_runner is { CanCancel: true }) _runner.Cancel();
     }
 
-    /// <summary>A match is running: the Lounge keeps this detail open.</summary>
+    /// <summary>A match is running: closing this detail would cancel it, so nothing outside the Lounge does (<see cref="LoungeMenu.MenusBusy"/>).</summary>
     public bool Busy => _mode == Mode.Progress;
 
     /// <summary>The button a controller lands on.</summary>

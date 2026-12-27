@@ -17,7 +17,7 @@ namespace SpireLounge;
 [ModInitializer(nameof(Initialize))]
 public static class LoungeMod
 {
-    public const string Version = "1.0.1";
+    public const string Version = "1.2.0";
 
     private static Harmony? _harmony;
 
@@ -79,6 +79,14 @@ public static class LoungeMod
         catch (Exception e)
         {
             LoungeLog.Error("chat is off: " + e);
+        }
+        try
+        {
+            Game.MainMenuWatch.OnFirstMainMenu(UI.WaitView.Attach); // #199: waiting for a room shows over every screen
+        }
+        catch (Exception e)
+        {
+            LoungeLog.Error("waiting for a room is off: " + e);
         }
     }
 

@@ -12,11 +12,12 @@ using SpireLounge.Localization;
 namespace SpireLounge.UI;
 
 /// <summary>
-/// The room setup (#36): what [Host a Room] in the Lounge opens first. Who can join (the Lounge by default), the room
-/// name (the last one the host wrote, or the default), the character rule (free by default), the ascension (#49, the
-/// game's last multiplayer ascension), Quick Join and the chat, built from the hosting settings window's parts in the same
-/// order (#170). [Next] hands the setup to the Lounge, which opens the game's own mode choice
-/// (standard / daily / custom); the lobby that opens next starts with this setup (<see cref="HostSession.Bind"/>).
+/// The room setup (#36): what [Host a Room] in the Lounge opens first. Who can join, the room name, the character rule,
+/// the ascension (#49), Quick Join and the chat, built from the hosting settings window's parts in the same order (#170).
+/// It starts like the last room opened from here (#205, <see cref="LastRoom"/>): its values are on screen before anything
+/// opens. [Reset] puts the first-time values back (Lounge, default name, no rule). [Next] hands the setup to the Lounge,
+/// which opens the game's own mode choice (standard / daily / custom); the lobby that opens next starts with this setup
+/// (<see cref="HostSession.Bind"/>).
 ///
 /// Nothing reaches Steam here: the room does not exist yet, so the code is only promised, and mods are changed in
 /// [My Mods] or later in [Hosting Settings] (a change needs a restart). Like the code entry, the panel takes the list's
@@ -52,12 +53,15 @@ internal sealed class RoomSetupPanel
     private readonly NButton _nextButton;
     private readonly NButton _cancelButton;
     private readonly NBackButton? _back;
+    private readonly NButton? _resetButton;
+    private readonly int _ascensionStart;
+    private readonly Label _people;
 
-    private RoomVisibility _visibilityValue = RoomVisibility.Lounge;
-    private bool _randomMatchValue = true;
+    private RoomVisibility _visibilityValue;
+    private bool _randomMatchValue;
     private bool _allowLowerValue;
     private readonly RandomMatchRow _randomMatch;
-    private bool _roomChatValue = SpireLounge.Core.Chat.RoomChat.NewRoom; // #151: not remembered
+    private bool _roomChatValue;
     private readonly RoomChatRow _roomChat;
 
     /// <summary>Mode and ascension asked for by quick-join conditions (#25); null when the setup came from [Host a Room].</summary>
@@ -66,12 +70,24 @@ internal sealed class RoomSetupPanel
 
     /// <param name="preset">
     /// "Host a room with these conditions" from [Quick Join] (#25): the character rule to start with, and the mode and
-    /// ascension the room opens at. <paramref name="presetNote"/> says so in place of the mods note.
+    /// ascension the room opens at. <paramref name="presetNote"/> says so in place of the mods note. One without any of
+    /// them is a room for the people who wait (#199). Either way the last room (#205) is neither used nor replaced.
     /// </param>
     public RoomSetupPanel(Action<RoomSetup> onNext, Action onCancel, RoomSetup? preset = null, string? presetNote = null)
     {
         _onNext = onNext;
         _preset = preset;
+        _ascensionTop = HostAscensions.Top(LobbyAscension.Unlocked());
+        _ascensionStart = LobbyAscension.NextRoomStart();
+
+        // #205: the last room's values; a room for quick-join conditions starts as a first one, with only the conditions.
+        LastRoom start = preset == null && LastRoomStore.Current is { } last
+            ? LastRooms.Usable(last, LobbyCharacters.StandardCatalog(randomSelectable: true), _ascensionTop)
+            : LastRoom.Default;
+        _visibilityValue = start.Visibility;
+        _allowLowerValue = start.AllowLowerUnlock;
+        _randomMatchValue = start.RandomMatch;
+        _roomChatValue = start.RoomChat;
 
         Root = new Control { Name = "SpireLoungeRoomSetup", MouseFilter = Control.MouseFilterEnum.Stop };
         Root.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
@@ -95,10 +111,31 @@ internal sealed class RoomSetupPanel
 
         Label title = UiKit.Label(LoungeText.Get("LIST.create"), UiKit.TitleFont, 40, UiKit.Gold, minSize: 24, outline: 12, outlineColor: UiKit.GoldOutline);
         title.HorizontalAlignment = HorizontalAlignment.Center;
+        // #205: as wide as its words (in a container a label that isn't cut keeps its full size, UiKit.FitText), so its box
+        // leaves both corners of this line free: [Reset] on the left.
+        title.SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter;
         column.AddChild(title);
         column.AddChild(Divider(4));
 
-        // Who can join: the hosting settings' paginator and line, the Lounge first chosen.
+        // #205 [Reset]: in the panel's corner beside the title, so no line moves. Not with quick-join conditions, whose
+        // values belong to this one room.
+        if (preset == null)
+        {
+            _resetButton = UiKit.HugButton(LoungeText.Get("FILTER.reset"), 52, 160, 360, primary: false, () => Later(Reset), out _, fontSize: 24);
+            _resetButton.Name = "SetupReset";
+            _resetButton.Position = new Vector2(40, 13);
+            panel.AddChild(_resetButton);
+        }
+
+        // #199: how many wait for a room, in the panel's corner beside the title: no line of its own.
+        _people = Text("", 24, UiKit.Gold);
+        _people.Name = "SetupPeople";
+        _people.HorizontalAlignment = HorizontalAlignment.Right;
+        UiKit.Place(_people, 1, 0, 1, 0, -460, 22, -44, 62);
+        panel.AddChild(_people);
+        ShowPeople();
+
+        // Who can join: the hosting settings' paginator and line.
         HBoxContainer visRow = Row(LoungeText.Get("HOST.visibility"));
         _visibility = HostSettingsPaginator.Create(VisibilityOptions.Select(v => LoungeText.Get(VisibilityKey(v))).ToList(),
             Array.IndexOf(VisibilityOptions, _visibilityValue), OnVisibilityChanged, "SetupVisibilityPaginator");
@@ -132,31 +169,41 @@ internal sealed class RoomSetupPanel
         column.AddChild(nameRow);
 
         // Character rule (#30): the same section, on a rule the room starts with.
-        _rule = new DraftRuleTarget(preset?.Rule ?? CharacterRule.Free);
+        _rule = new DraftRuleTarget(preset != null ? preset.Rule ?? CharacterRule.Free : start.Rule);
         _characters = new CharacterRuleSection(_rule, Row, Text, LabelColumn + 20);
         _characters.LayoutChanged += LinkFocus;
+        _characters.LayoutChanged += ShowReset; // a kind just turned to, before the rule follows it
+        _rule.Changed += ShowReset;
         column.AddChild(_characters.Root);
 
         // Ascension (#49): the game's last multiplayer ascension within the unlock, or what quick-join conditions asked
         // for. (The room code used to have this line; it is made with the room, so a note at the bottom says so now.)
-        _ascensionTop = HostAscensions.Top(LobbyAscension.Unlocked());
-        _ascensionValue = Math.Clamp(preset?.Ascension ?? LobbyAscension.NextRoomStart(), 0, _ascensionTop);
+        _ascensionValue = Math.Clamp(preset?.Ascension ?? _ascensionStart, 0, _ascensionTop);
         _ascension = new AscensionRow(Row, Text, _ascensionValue, OnAscensionChanged, "SetupAscensionPaginator");
-        // Take lower unlocks (#58): off for every new room; the line's note says what the choice means.
+        // Take lower unlocks (#58): the line's note says what the choice means.
         _ascension.AddAllowLower(_allowLowerValue, allowed =>
         {
             _allowLowerValue = allowed;
             ShowAscension();
+            ShowReset();
         });
         ShowAscension();
         column.AddChild(_ascension.Root);
 
-        // Quick Join (#25): may random matching bring players in? On for every new room.
-        _randomMatch = new RandomMatchRow(Row, Text, _randomMatchValue, allowed => _randomMatchValue = allowed);
+        // Quick Join (#25): may random matching bring players in?
+        _randomMatch = new RandomMatchRow(Row, Text, _randomMatchValue, allowed =>
+        {
+            _randomMatchValue = allowed;
+            ShowReset();
+        });
         column.AddChild(_randomMatch.Root);
 
-        // Chat (#151): the room chat and "ask the host", one switch. Off for every new room.
-        _roomChat = new RoomChatRow(Row, _roomChatValue, on => _roomChatValue = on);
+        // Chat (#151): the room chat and "ask the host", one switch.
+        _roomChat = new RoomChatRow(Row, _roomChatValue, on =>
+        {
+            _roomChatValue = on;
+            ShowReset();
+        });
         column.AddChild(_roomChat.Root);
 
         // #92: a hint that turns into "?" (or back) adds or drops a controller stop on its line.
@@ -201,6 +248,15 @@ internal sealed class RoomSetupPanel
         }
 
         ShowVisibility();
+        ShowReset();
+    }
+
+    /// <summary>#199: the people who wait for a room now; nothing while nobody does.</summary>
+    public void ShowPeople()
+    {
+        int people = Wait.WaitCrowd.Others;
+        _people.Visible = people > 0;
+        if (people > 0) UiKit.SetText(_people, LoungeText.Format("WAIT.people", ("count", people)));
     }
 
     /// <summary>Acting from a button's own signal could free it mid-signal, so act after the signal returns.</summary>
@@ -231,7 +287,7 @@ internal sealed class RoomSetupPanel
     {
         _characters.Flush(); // #104: a rule kind just turned to
         return new(_visibilityValue, _customTitle ?? "", _rule.Rule.IsFree ? null : _rule.Rule,
-            RandomMatch: _randomMatchValue, Mode: _preset?.Mode, RoomChat: _roomChatValue,
+            RandomMatch: _randomMatchValue, Mode: _preset?.Mode, RoomChat: _roomChatValue, Remember: _preset == null, // #205
             AllowLowerUnlock: _allowLowerValue && (_preset?.Mode is not { } m || RoomModes.UsesMultiplayerAscension(m, null)), // #124: not daily, Blitz, Dread
             Ascension: HostAscensions.ForSetup(_ascensionValue, _preset?.Mode, _ascensionTop));
     }
@@ -250,6 +306,64 @@ internal sealed class RoomSetupPanel
         }
     }
 
+    // ───────────────────────────── [Reset] (#205) ─────────────────────────────
+
+    /// <summary>
+    /// Everything as [Host a Room] starts without a remembered room: <see cref="LastRoom.Default"/>, the default name, and
+    /// the ascension the panel opened with (the game's own memory). The remembered room itself changes only when a room opens.
+    /// </summary>
+    private void Reset()
+    {
+        try
+        {
+            if (!GodotObject.IsInstanceValid(Root)) return;
+            CommitTitle(_titleEdit.Text); // still being typed
+            if (AtFirstValues) return;
+            LastRoom first = LastRoom.Default;
+            CommitTitle("");
+            _visibilityValue = first.Visibility;
+            _visibility?.Show(Array.IndexOf(VisibilityOptions, _visibilityValue));
+            _rule.SetRule(first.Rule);
+            _characters.Reload();
+            _ascensionValue = _ascensionStart;
+            _allowLowerValue = first.AllowLowerUnlock;
+            _ascension.SetAllowLower(_allowLowerValue);
+            ShowAscension();
+            _randomMatchValue = first.RandomMatch;
+            _randomMatch.SetValue(_randomMatchValue);
+            _roomChatValue = first.RoomChat;
+            _roomChat.Show(_roomChatValue);
+            ShowVisibility();
+            ShowReset();
+            LinkFocus();
+            LoungeLog.Info("room setup: reset");
+        }
+        catch (Exception e)
+        {
+            LoungeLog.Error("room setup: reset failed: " + e);
+        }
+    }
+
+    /// <summary>True while the panel shows what [Reset] would.</summary>
+    private bool AtFirstValues =>
+        Shown.Equals(LastRoom.Default) && _characters.ShowsFree && _customTitle == null && _ascensionValue == _ascensionStart;
+
+    /// <summary>
+    /// [Reset] is dim while there is nothing to reset. It stays in its place and in the controller's way (like [New Code]
+    /// in the hosting settings), so pressing it doesn't leave the focus nowhere.
+    /// </summary>
+    private void ShowReset()
+    {
+        if (_resetButton == null || !GodotObject.IsInstanceValid(_resetButton)) return;
+        _resetButton.Modulate = AtFirstValues ? new Color(1, 1, 1, 0.45f) : Colors.White;
+    }
+
+    // Read by the autotest kit: the values on screen, the host's own name (null = the default) and [Reset] (null = not there).
+    internal LastRoom Shown => new(_visibilityValue, _rule.Rule, _allowLowerValue, _randomMatchValue, _roomChatValue);
+    internal string? OwnTitle => _customTitle;
+    internal int Ascension => _ascensionValue;
+    internal bool? CanReset => _resetButton == null ? null : !AtFirstValues;
+
     // ───────────────────────────── values ─────────────────────────────
 
     private static readonly RoomVisibility[] VisibilityOptions =
@@ -259,11 +373,13 @@ internal sealed class RoomSetupPanel
     {
         _visibilityValue = VisibilityOptions[Math.Clamp(index, 0, VisibilityOptions.Length - 1)];
         ShowVisibility();
+        ShowReset();
     }
 
     private void OnAscensionChanged(int index)
     {
         _ascensionValue = Math.Clamp(index, 0, _ascensionTop);
+        ShowReset();
     }
 
     /// <summary>
@@ -314,6 +430,7 @@ internal sealed class RoomSetupPanel
         _customTitle = clean.Length == 0 || HostSession.IsDefaultTitle(clean) ? null : clean;
         string shown = ShownTitle();
         if (_titleEdit.Text != shown) _titleEdit.Text = shown;
+        ShowReset();
     }
 
     private string ShownTitle() => _customTitle ?? HostSession.LocalDefaultTitle();
@@ -335,13 +452,14 @@ internal sealed class RoomSetupPanel
     // ───────────────────────────── focus ─────────────────────────────
 
     /// <summary>
-    /// Top to bottom, line by line, then [Next] / [Cancel] (left / right between them).
+    /// [Reset], then top to bottom, line by line, then [Next] / [Cancel] (left / right between them).
     /// Every neighbour is set, so a controller never wanders onto the hidden list below.
     /// </summary>
     private void LinkFocus()
     {
         if (!Root.IsInsideTree()) return;
         var lines = new List<List<Control>>();
+        if (_resetButton != null) lines.Add(new List<Control> { _resetButton });
         if (_visibility != null) lines.Add(_who.WithStop(new List<Control> { _visibility }));
         lines.Add(new List<Control> { _titleEdit });
         lines.AddRange(_characters.FocusRows());

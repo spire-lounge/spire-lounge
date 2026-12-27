@@ -404,7 +404,7 @@ internal sealed class RoomRow
         _ => ("", UiKit.Dim),
     };
 
-    private static (string, Color) Ping(RoomEntry e)
+    internal static (string, Color) Ping(RoomEntry e)
     {
         PingTier tier = e.Check.Verdict == JoinVerdict.Mine ? PingTier.Unknown : RoomDisplay.Ping(e.PingMs);
         return tier switch

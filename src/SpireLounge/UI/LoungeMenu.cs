@@ -2,8 +2,11 @@ using System;
 using System.Runtime.CompilerServices;
 using Godot;
 using MegaCrit.Sts2.Core.Multiplayer.Connection;
+using MegaCrit.Sts2.Core.Nodes.CommonUi;
 using MegaCrit.Sts2.Core.Nodes.GodotExtensions;
 using MegaCrit.Sts2.Core.Nodes.Screens.MainMenu;
+using MegaCrit.Sts2.Core.Nodes.Screens.ScreenContext;
+using MegaCrit.Sts2.Core.Nodes.Screens.Timeline;
 using MegaCrit.Sts2.Core.Platform.Steam;
 using SpireLounge.Core;
 using SpireLounge.Game;
@@ -230,7 +233,93 @@ internal sealed class LoungeMenu
         return lounge;
     }
 
+    /// <summary>
+    /// #199: the Lounge from wherever the player is in the menus, as it is when it is already on top. Null while
+    /// <see cref="MenusBusy"/> or a dialog waits for an answer: nothing is closed or opened then.
+    /// </summary>
+    /// <param name="toJoin">A room is about to be joined from there (<see cref="OpeningToJoin"/>).</param>
+    public static LoungeMenu? OpenLounge(bool toJoin = false)
+    {
+        if (MenusBusy() || LoungeDialogs.PopupOpen) return null;
+        if (MegaCrit.Sts2.Core.Nodes.NGame.Instance?.MainMenu is { } menu && ByStack.TryGetValue(menu.SubmenuStack, out LoungeMenu? lounge)
+            && lounge._screen != null && ReferenceEquals(menu.SubmenuStack.Peek(), lounge._screen))
+        {
+            return lounge;
+        }
+        OpeningToJoin = toJoin;
+        try
+        {
+            return OpenFromMainMenu();
+        }
+        finally
+        {
+            OpeningToJoin = false;
+        }
+    }
+
+    /// <summary>
+    /// The Lounge is being opened to join a room right away (#199), so it is no time to ask whether to go back to the
+    /// player's own mods: that question closes the game. It comes the next time the Lounge or the main menu shows, also
+    /// right after a join that failed.
+    /// </summary>
+    public static bool OpeningToJoin { get; private set; }
+
+    /// <summary>
+    /// #199: whether something is under way that going to the Lounge from outside would run into: a run (going on, being
+    /// loaded, about to start, the screen fading), a lobby this player is in or is making, a join — from the Lounge, the
+    /// game's own screens, a Steam invite or after a restart —, [Match Mods] at work (leaving its room would cancel it) or
+    /// the game closing for its restart, or a view that fills the screen over the menus
+    /// (<see cref="IsInFront"/>, <see cref="IsRevealing"/>). True without a main menu too. The one place that decides it:
+    /// <see cref="OpenLounge"/> refuses, and <see cref="WaitView"/> takes its marker and notice off the screen meanwhile.
+    /// </summary>
+    public static bool MenusBusy()
+    {
+        if (MegaCrit.Sts2.Core.Nodes.NGame.Instance is not { MainMenu: { } menu } game || !GodotObject.IsInstanceValid(menu)) return true;
+        // [Continue] sets the run up first and fades out after it; other ways into a run fade first.
+        if (MegaCrit.Sts2.Core.Runs.RunManager.Instance is { IsInProgress: true } || game.Transition is { InTransition: true }) return true;
+        if (QuitToRestart.Quitting || Sync.SyncResume.JoinRunning || LobbyScreens.InMultiplayer()) return true;
+        NSubmenuStack stack = menu.SubmenuStack;
+        if (ByStack.TryGetValue(stack, out LoungeMenu? lounge) && (lounge._returnTracker.JoinRunning || lounge._screen is { MatchingMods: true })) return true;
+        NSubmenu? top = stack.Peek();
+        return !IsInFront(menu, top) || (top != null && (LobbyScreens.IsEmbarking(top) || IsLoading(top) || IsRevealing(top)));
+    }
+
+    /// <summary>
+    /// Whether the player looks at the main menu or the screen on top of its stack. The game shows some views over them
+    /// without putting them on the stack: the patch notes, a card or a relic at full size, the feedback form, what an epoch
+    /// unlocked. Going to the Lounge would change the screens under such a view and leave it open. A dialog doesn't count:
+    /// it covers the marker and the notice too, and they are where they were when it closes.
+    /// </summary>
+    private static bool IsInFront(NMainMenu menu, NSubmenu? top)
+    {
+        IScreenContext? shown = ActiveScreenContext.Instance.GetCurrentScreen();
+        return ReferenceEquals(shown, (IScreenContext?)top ?? menu) || (shown != null && ReferenceEquals(shown, NModalContainer.Instance?.OpenModal));
+    }
+
+    /// <summary>
+    /// The timeline while the game lets nobody leave it: an epoch opens, or one is there to be opened. Its progress is
+    /// saved first, but what it unlocked is shown only then: leaving drops the pictures that are still to come.
+    /// </summary>
+    private static bool IsRevealing(NSubmenu screen) =>
+        screen is NTimelineScreen && screen.GetNodeOrNull<NBackButton>("BackButton") is { IsEnabled: false };
+
+    /// <summary>
+    /// The screen waits for Steam: every screen of the game that makes or joins a lobby, and the Lounge's, covers itself
+    /// with its own "LoadingOverlay" from the press until the lobby is there or was refused.
+    /// </summary>
+    private static bool IsLoading(NSubmenu screen) =>
+        (screen.GetNodeOrNull<Control>("%LoadingOverlay") ?? screen.GetNodeOrNull<Control>("LoadingOverlay")) is { } overlay && overlay.IsVisibleInTree();
+
     public void ShowRoom(RoomEntry entry, string? notice) => Screen().ShowRoom(entry, notice);
+
+    /// <inheritdoc cref="NLoungeSubmenu.GoToWaitedRoom"/>
+    public void GoToWaitedRoom() => Screen().GoToWaitedRoom();
+
+    /// <inheritdoc cref="NLoungeSubmenu.JoinWaitedRoomAsync"/>
+    public System.Threading.Tasks.Task JoinWaitedRoomAsync(ulong lobbyId) => Screen().JoinWaitedRoomAsync(lobbyId);
+
+    /// <inheritdoc cref="NLoungeSubmenu.HostForTheWaiting"/>
+    public void HostForTheWaiting() => Screen().HostForTheWaiting();
 
     public System.Threading.Tasks.Task JoinRoomAsync(ulong lobbyId) => Screen().JoinRoomAsync(lobbyId);
 

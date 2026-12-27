@@ -72,6 +72,9 @@ internal sealed class ChatWindow
     private readonly List<(NButton Button, Label Caption, string Key)> _worded = new();
     private readonly ScrollContainer _scroll;
     private readonly VBoxContainer _lines;
+
+    /// <summary>#204: the newest line stays in view, or the older one the player scrolled up to.</summary>
+    private readonly ChatScroll _follow;
     private readonly HBoxContainer _inputRow;
     private readonly NMegaLineEdit _input;
 
@@ -230,6 +233,7 @@ internal sealed class ChatWindow
         _lines = new VBoxContainer { Name = LinesName, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore };
         _lines.AddThemeConstantOverride("separation", 2);
         _scroll.AddChild(_lines);
+        _follow = new ChatScroll(_scroll, _lines);
 
         _inputRow = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore, CustomMinimumSize = new Vector2(0, ChatLayout.InputHeight - 8) };
         _inputRow.AddThemeConstantOverride("separation", 8);
@@ -620,6 +624,7 @@ internal sealed class ChatWindow
     private void OpenWindow(bool edit, bool byKey = false)
     {
         if (!ChatSession.Active) return;
+        if (!IsOpen) _follow.ToEnd(); // #204
         ChatSession.IsOpen = true;
         ChatSession.Log.MarkRead();
         RenderHeader();
@@ -818,6 +823,7 @@ internal sealed class ChatWindow
             Later(() => FocusInput());
             return;
         }
+        _follow.ToEnd(); // #204: also when a note comes instead of the line (too fast, couldn't send), or nothing at all
         ChatSession.SendResult result = ChatSession.Send(text);
         if (result is ChatSession.SendResult.Sent or ChatSession.SendResult.Empty)
         {
@@ -825,21 +831,6 @@ internal sealed class ChatWindow
             _typingFor = null;
         }
         Later(() => FocusInput());
-    }
-
-    /// <summary>For the autotest kit: types and sends a line the way Enter does. Returns what happened.</summary>
-    public ChatSession.SendResult SendTyped(string text)
-    {
-        if (!IsOpen) Open(edit: true);
-        _input.Text = text;
-        _typingFor = ChatSession.Current; // typed into the tab on screen (setting Text raises no TextChanged)
-        ChatSession.SendResult result = ChatSession.Send(text);
-        if (result is ChatSession.SendResult.Sent or ChatSession.SendResult.Empty)
-        {
-            _input.Text = "";
-            _typingFor = null;
-        }
-        return result;
     }
 
     // ───────────────────────────── a person's name menu (#72) ─────────────────────────────
@@ -976,8 +967,13 @@ internal sealed class ChatWindow
         bool current = ReferenceEquals(channel, ChatSession.Current);
         if (IsOpen)
         {
-            if (current) RenderLines();
-            else RenderTabs(); // the other tab's unread count
+            if (!current)
+            {
+                RenderTabs(); // the other tab's unread count
+                return;
+            }
+            if (entry.Mine) _follow.ToEnd(); // #204
+            RenderLines();
             return;
         }
         // #66: a question for the host, or the host's answer, comes to the front while folded: it is why the tab is there.
@@ -1050,8 +1046,10 @@ internal sealed class ChatWindow
     private void RenderLines()
     {
         _renderedVersion = ChatSession.Log.Version;
+        // #204: another conversation (a tab, the chat room in another language) starts at its newest line.
+        if (!ReferenceEquals(_renderedChannel, ChatSession.Current)) _follow.ToEnd();
         _renderedChannel = ChatSession.Current;
-        bool atBottom = _scroll.GetVScrollBar() is not { } bar || bar.Value >= bar.MaxValue - bar.Page - 4;
+        _follow.Redrawing();
         Clear(_lines);
         ChatSettings s = ChatSession.Settings;
         var shown = ChatSession.Log.Visible(Muted).ToList();
@@ -1062,12 +1060,7 @@ internal sealed class ChatWindow
             _lines.AddChild(empty);
         }
         foreach (ChatEntry e in shown) _lines.AddChild(Row(e, s, withMenu: true));
-        if (atBottom) Later(ScrollToBottom);
-    }
-
-    private void ScrollToBottom()
-    {
-        if (_scroll.GetVScrollBar() is { } bar) _scroll.ScrollVertical = (int)bar.MaxValue;
+        _follow.Redrawn(shown);
     }
 
     private void RenderPreview()
@@ -1225,6 +1218,9 @@ internal sealed class ChatWindow
     }
 
     public ChatPlacement Placement => _placement;
+
+    /// <summary>#204: where the open window's lines are scrolled to (kit "chat", <c>scroll</c>).</summary>
+    public (bool Follows, bool AtEnd, double Value, double End, bool LastShown, long TopLine, double Into) DescribeScroll() => _follow.Describe();
 
     /// <summary>
     /// #97 (test-040): the open window's controls (buttons, the text field, the hint's "?", the tabs) that are not
