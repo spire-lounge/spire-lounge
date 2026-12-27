@@ -502,6 +502,7 @@ internal static class Tur
         ["CHATSET.corner.bottomRight"] = "Sağ alt",
         ["CHATSET.corner.middleRight"] = "Sağ",
         ["CHATSET.corner.topRight"] = "Sağ üst",
+        ["CHATSET.corner.custom"] = "Özel",
         ["CHATSET.width"] = "Genişlik",
         ["CHATSET.width.narrow"] = "Dar",
         ["CHATSET.width.medium"] = "Orta",

@@ -483,6 +483,7 @@ internal static class Fra
         ["CHATSET.corner.bottomRight"] = "En bas à droite",
         ["CHATSET.corner.middleRight"] = "Droite",
         ["CHATSET.corner.topRight"] = "En haut à droite",
+        ["CHATSET.corner.custom"] = "Personnalisée",
         ["CHATSET.width"] = "Largeur",
         ["CHATSET.width.narrow"] = "Étroite",
         ["CHATSET.width.medium"] = "Moyenne",

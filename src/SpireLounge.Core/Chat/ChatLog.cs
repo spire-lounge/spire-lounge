@@ -30,7 +30,14 @@ public sealed record ChatEntry(
     bool Mentioned = false,
     bool Filtered = false,
     bool SenderIsHost = false,
-    bool SenderIsFriend = false);
+    bool SenderIsFriend = false)
+{
+    /// <summary>
+    /// Whom the line calls (#215), as places in <see cref="Text"/>: found when it arrived, so somebody who leaves or takes
+    /// another name later is still the one it called.
+    /// </summary>
+    public IReadOnlyList<NameSpan> Named { get; init; } = Array.Empty<NameSpan>();
+}
 
 /// <summary>
 /// The lines of the room this player is in (#64), newest last, at most <see cref="Capacity"/>. Counts unread lines while
@@ -56,9 +63,10 @@ public sealed class ChatLog
     public long Version { get; private set; }
 
     public ChatEntry Add(ChatEntryKind kind, ulong sender, string name, string text, long atMs, DateTime localTime,
-        bool folded, bool mine = false, bool mentioned = false, bool filtered = false, bool host = false, bool friend = false)
+        bool folded, bool mine = false, bool mentioned = false, bool filtered = false, bool host = false, bool friend = false,
+        IReadOnlyList<NameSpan>? named = null)
     {
-        var entry = new ChatEntry(++_seq, kind, sender, name, text, atMs, localTime, mine, mentioned, filtered, host, friend);
+        var entry = new ChatEntry(++_seq, kind, sender, name, text, atMs, localTime, mine, mentioned, filtered, host, friend) { Named = named ?? Array.Empty<NameSpan>() };
         _entries.Add(entry);
         if (_entries.Count > Capacity) _entries.RemoveRange(0, _entries.Count - Capacity);
         if (folded && !mine && kind == ChatEntryKind.Message)

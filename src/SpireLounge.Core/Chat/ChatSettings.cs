@@ -109,6 +109,39 @@ public sealed class ChatSettings
 
     public ChatCorner Corner { get; set; } = ChatCorner.BottomLeft;
 
+    /// <summary>
+    /// #214: where the open window was dragged to on the Lounge's screen, in the waiting room and in a run
+    /// (<see cref="ChatSpot"/> as text); null = never dragged there, the usual place.
+    /// </summary>
+    public string? LoungeSpot { get; set; }
+
+    public string? LobbySpot { get; set; }
+    public string? RunSpot { get; set; }
+
+    /// <summary>The window was dragged on at least one screen: <see cref="Corner"/> isn't where it is.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool Moved => LoungeSpot != null || LobbySpot != null || RunSpot != null;
+
+    public ChatSpot? SpotOn(ChatContext context) => ChatSpot.Parse(context switch
+    {
+        ChatContext.Lounge => LoungeSpot,
+        ChatContext.Lobby => LobbySpot,
+        _ => RunSpot,
+    });
+
+    public void SetSpot(ChatContext context, ChatSpot spot)
+    {
+        switch (context)
+        {
+            case ChatContext.Lounge: LoungeSpot = spot.ToString(); break;
+            case ChatContext.Lobby: LobbySpot = spot.ToString(); break;
+            default: RunSpot = spot.ToString(); break;
+        }
+    }
+
+    /// <summary>Back to the usual place on every screen.</summary>
+    public void ClearSpots() => LoungeSpot = LobbySpot = RunSpot = null;
+
     /// <summary>Lines shown for a moment while folded (0 = only the unread badge).</summary>
     public int PreviewLines { get; set; } = 3;
 
@@ -180,6 +213,9 @@ public sealed class ChatSettings
             Width = Known(s.Width, d.Width),
             Lines = Nearest(LineChoices, s.Lines),
             Corner = Known(s.Corner, d.Corner),
+            LoungeSpot = ChatSpot.Parse(s.LoungeSpot)?.ToString(),
+            LobbySpot = ChatSpot.Parse(s.LobbySpot)?.ToString(),
+            RunSpot = ChatSpot.Parse(s.RunSpot)?.ToString(),
             PreviewLines = Nearest(PreviewChoices, s.PreviewLines),
             FadeSeconds = FadeChoices.Contains(s.FadeSeconds) ? s.FadeSeconds : s.FadeSeconds <= 0 ? 0 : Nearest(FadeChoices.Where(f => f > 0).ToList(), s.FadeSeconds),
             Timestamps = s.Timestamps,

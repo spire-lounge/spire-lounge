@@ -485,6 +485,7 @@ internal static class Spa
         ["CHATSET.corner.bottomRight"] = "Inferior derecha",
         ["CHATSET.corner.middleRight"] = "Derecha",
         ["CHATSET.corner.topRight"] = "Superior derecha",
+        ["CHATSET.corner.custom"] = "Personalizada",
         ["CHATSET.width"] = "Anchura",
         ["CHATSET.width.narrow"] = "Estrecho",
         ["CHATSET.width.medium"] = "Medio",

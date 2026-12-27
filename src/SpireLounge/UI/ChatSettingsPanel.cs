@@ -28,6 +28,12 @@ internal sealed class ChatSettingsPanel
     private readonly Action _onClose;
     private readonly VBoxContainer _rows;
 
+    /// <summary>The [Position] row: "Custom" while the window is where the player dragged it (#214).</summary>
+    private HostSettingsPaginator? _corner;
+
+    /// <summary>The hint under it: which screens the listed places are for. Blank meanwhile: a dragged place can be on any.</summary>
+    private Hint? _cornerHint;
+
     public ChatSettingsPanel(Action onClose)
     {
         _onClose = onClose;
@@ -89,7 +95,12 @@ internal sealed class ChatSettingsPanel
         // #96: a pad reaches the panel: the focus moves in when it opens (it stayed on the list behind the shade), and
         // B closes the panel only (TakeInput — it left the whole Lounge, test-043 D7).
         _current = this;
-        Root.Connect(Node.SignalName.TreeExiting, Callable.From(() => { if (_current == this) _current = null; }));
+        ChatSession.SettingsChanged += ShowMoved; // #214: the window can be dragged beside the open panel
+        Root.Connect(Node.SignalName.TreeExiting, Callable.From(() =>
+        {
+            if (_current == this) _current = null;
+            ChatSession.SettingsChanged -= ShowMoved;
+        }));
         Root.Connect(Node.SignalName.Ready, Callable.From(() => Callable.From(FocusFirst).CallDeferred()));
     }
 
@@ -151,6 +162,14 @@ internal sealed class ChatSettingsPanel
         ChatSettings s = ChatSession.Settings.Copy();
         set(s);
         ChatSession.SaveSettings(s);
+    }
+
+    private void ShowMoved()
+    {
+        if (_corner == null || !GodotObject.IsInstanceValid(_corner)) return;
+        bool moved = ChatSession.Settings.Moved;
+        _corner.ShowInstead(moved ? LoungeText.Get("CHATSET.corner.custom") : null);
+        if (_cornerHint != null && GodotObject.IsInstanceValid(_cornerHint.Root)) _cornerHint.Blank = moved;
     }
 
     private void Reset()
@@ -223,8 +242,13 @@ internal sealed class ChatSettingsPanel
         Choice("ChatSetEmoji", "CHATSET.emoji", Enum.GetValues<ChatEmoji>(), s.Emoji, e => LoungeText.Get("CHATSET.emoji." + e.ToString().ToLowerInvariant()), (c, v) => c.Emoji = v);
 
         Section("CHATSET.section.place");
-        Choice("ChatSetCorner", "CHATSET.corner", Enum.GetValues<ChatCorner>(), s.Corner, k => LoungeText.Get("CHATSET.corner." + char.ToLowerInvariant(k.ToString()[0]) + k.ToString().Substring(1)), (c, v) => c.Corner = v);
-        Note("CHATSET.cornerHint"); // #72: in the waiting room the chat has its own place
+        _corner = Choice("ChatSetCorner", "CHATSET.corner", Enum.GetValues<ChatCorner>(), s.Corner, k => LoungeText.Get("CHATSET.corner." + char.ToLowerInvariant(k.ToString()[0]) + k.ToString().Substring(1)), (c, v) =>
+        {
+            c.Corner = v;
+            c.ClearSpots(); // #214: every screen's window back in its place
+        });
+        _cornerHint = Note("CHATSET.cornerHint"); // #72: in the waiting room the chat has its own place
+        ShowMoved();
         Choice("ChatSetWidth", "CHATSET.width", Enum.GetValues<ChatWidth>(), s.Width, w => LoungeText.Get("CHATSET.width." + w.ToString().ToLowerInvariant()), (c, v) => c.Width = v);
         Choice("ChatSetLines", "CHATSET.lines", ChatSettings.LineChoices, s.Lines, n => LoungeText.Format("CHATSET.linesValue", ("n", n)), (c, v) => c.Lines = v);
 
@@ -355,7 +379,7 @@ internal sealed class ChatSettingsPanel
     /// A short muted tag under the control it belongs to (#90: a phrase, never a sentence), indented so it reads as part
     /// of that control rather than as a paragraph of its own.
     /// </summary>
-    private void Note(string key)
+    private Hint Note(string key)
     {
         var indent = new MarginContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
         indent.AddThemeConstantOverride("margin_left", NoteIndent);
@@ -365,6 +389,7 @@ internal sealed class ChatSettingsPanel
         hint.Icon.FocusMode = Control.FocusModeEnum.All; // #96: the pad shows the tip too
         indent.AddChild(hint.Root);
         _rows.AddChild(indent);
+        return hint;
     }
 
     private const int NoteIndent = 56;
@@ -383,7 +408,7 @@ internal sealed class ChatSettingsPanel
         box.Connect(NTickbox.SignalName.Toggled, Callable.From<NTickbox>(t => set(t.IsTicked)));
     }
 
-    private void Choice<T>(string name, string key, IReadOnlyList<T> values, T current, Func<T, string> text, Action<ChatSettings, T> set)
+    private HostSettingsPaginator? Choice<T>(string name, string key, IReadOnlyList<T> values, T current, Func<T, string> text, Action<ChatSettings, T> set)
     {
         var row = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore, CustomMinimumSize = new Vector2(0, 64) };
         row.AddThemeConstantOverride("separation", 16);
@@ -400,5 +425,6 @@ internal sealed class ChatSettingsPanel
             row.AddChild(paginator);
         }
         _rows.AddChild(row);
+        return paginator;
     }
 }

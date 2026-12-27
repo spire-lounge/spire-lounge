@@ -17,7 +17,7 @@ namespace SpireLounge;
 [ModInitializer(nameof(Initialize))]
 public static class LoungeMod
 {
-    public const string Version = "1.2.0";
+    public const string Version = "1.3.0";
 
     private static Harmony? _harmony;
 
@@ -41,6 +41,7 @@ public static class LoungeMod
             Patch(typeof(AscensionGuardPatch)); // #12, #70: lower unlocks turned away by the host
             Patch(typeof(AscensionGatePopupPatch)); // #13, #70: the turned-away player's popup
             Patch(typeof(LocaleChangePatch)); // #14, #97: our strings in the new language's table before the game redraws
+            Patch(typeof(ChatMousePatch)); // #15, #214: a press in the chat window isn't the map pencil's, a card's or a target's
             LoungeText.Install();
             StartupSteps();
         }

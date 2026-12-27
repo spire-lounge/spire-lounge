@@ -8,7 +8,8 @@ A mod for Slay the Spire 2 that adds a public room list to multiplayer: open a r
 - Room list with search, filters and pages, quick join, six-character room codes
 - Wait for a room when none fits, with a notice when one opens
 - Matches your gameplay mods to a room's before you join
-- Room, host and lounge chat, a block list, recent players
+- Room, host and lounge chat: @ mentions, an emoji picker, a window you can drag
+- A block list, recent players
 - Host options: character rules, seats, ascension limits
 - Steam lobbies only, no other server. 16 languages
 

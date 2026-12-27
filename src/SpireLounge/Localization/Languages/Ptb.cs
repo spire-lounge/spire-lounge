@@ -485,6 +485,7 @@ internal static class Ptb
         ["CHATSET.corner.bottomRight"] = "Inferior direito",
         ["CHATSET.corner.middleRight"] = "Direita",
         ["CHATSET.corner.topRight"] = "Superior direito",
+        ["CHATSET.corner.custom"] = "Personalizada",
         ["CHATSET.width"] = "Largura",
         ["CHATSET.width.narrow"] = "Estreita",
         ["CHATSET.width.medium"] = "Média",

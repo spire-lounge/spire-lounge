@@ -502,6 +502,7 @@ internal static class Rus
         ["CHATSET.corner.bottomRight"] = "Внизу справа",
         ["CHATSET.corner.middleRight"] = "Справа",
         ["CHATSET.corner.topRight"] = "Вверху справа",
+        ["CHATSET.corner.custom"] = "Своё",
         ["CHATSET.width"] = "Ширина",
         ["CHATSET.width.narrow"] = "Узкий",
         ["CHATSET.width.medium"] = "Средний",

@@ -23,6 +23,8 @@ internal sealed class HostSettingsPaginator : NPaginator
 
     private Action<int>? _onChanged;
     private bool _ready;
+    private string? _instead;
+    private int _behind;
 
     /// <summary>The paginator, or null when the game's scene is missing (the caller then shows a plain fallback).</summary>
     public static HostSettingsPaginator? Create(IReadOnlyList<string> options, int index, Action<int> onChanged, string name = "VisibilityPaginator")
@@ -99,14 +101,31 @@ internal sealed class HostSettingsPaginator : NPaginator
         ShowCurrent();
     }
 
+    /// <summary>
+    /// #214: words shown instead of the choice (the chat window is where the player dragged it, none of the listed places);
+    /// null = the choice. They are no choice themselves: ◀ or ▶ goes back to the one behind them and tells the listener.
+    /// </summary>
+    public void ShowInstead(string? words)
+    {
+        if (_instead == words) return;
+        _instead = words;
+        _behind = _currentIndex;
+        ShowCurrent();
+    }
+
     private void ShowCurrent()
     {
         if (!_ready || _options.Count == 0) return;
-        if (_label is MegaLabel label) label.SetTextAutoSize(_options[_currentIndex]);
+        if (_label is MegaLabel label) label.SetTextAutoSize(_instead ?? _options[_currentIndex]);
     }
 
     protected override void OnIndexChanged(int index)
     {
+        if (_instead != null)
+        {
+            _instead = null;
+            _currentIndex = index = _behind;
+        }
         ShowCurrent();
         try
         {

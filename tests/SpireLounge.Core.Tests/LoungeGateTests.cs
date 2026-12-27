@@ -95,6 +95,25 @@ public class LoungeGateTests
     }
 
     [Fact]
+    public void ChatAudience_WhoeverWasSeenWithTheLounge_HasItInThisLobby()
+    {
+        var a = new ChatAudience();
+        Assert.False(a.Has(Room, Lounge)); // nobody was looked at
+        Look(a, 0, Room, Me, Lounge, Vanilla);
+        Assert.True(a.Has(Room, Lounge));
+        Assert.False(a.Has(Room, Vanilla));
+        Assert.False(a.Has(200, Lounge));
+        Look(a, 1, Room, Me, Vanilla);                                        // left
+        a.Look(Room, Me, new[] { Me, Lounge, Vanilla }, _ => false, 50);      // and back, the member data gone
+        Assert.True(a.Has(Room, Lounge));
+        Look(a, 60, 200, Me, Vanilla); // another lobby
+        Assert.False(a.Has(Room, Lounge));
+        Assert.False(a.Has(200, Lounge));
+        Look(a, 70, 0);
+        Assert.False(a.Has(0, Lounge));
+    }
+
+    [Fact]
     public void ChatAudience_LeavingStartsTheGraceAgain()
     {
         var a = new ChatAudience();

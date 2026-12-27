@@ -483,6 +483,7 @@ internal static class Ind
         ["CHATSET.corner.bottomRight"] = "Kanan bawah",
         ["CHATSET.corner.middleRight"] = "Kanan",
         ["CHATSET.corner.topRight"] = "Kanan atas",
+        ["CHATSET.corner.custom"] = "Kustom",
         ["CHATSET.width"] = "Lebar",
         ["CHATSET.width.narrow"] = "Sempit",
         ["CHATSET.width.medium"] = "Sedang",

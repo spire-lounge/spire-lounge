@@ -1,5 +1,4 @@
 using System;
-using System.Globalization;
 using System.Text;
 
 namespace SpireLounge.Core.Chat;
@@ -16,7 +15,7 @@ public enum ChatSenderVerdict
     SteamBlocked,
 }
 
-/// <summary>Text decisions for chat lines: blocking, Steam's text filter, emoji, and mentions of my name.</summary>
+/// <summary>Text decisions for chat lines: blocking, Steam's text filter and emoji. Names in a line: <see cref="ChatNames"/>.</summary>
 public static class ChatText
 {
     /// <summary>
@@ -123,16 +122,4 @@ public static class ChatText
         || cp is >= 0xE0020 and <= 0xE007F                          // tag characters (subdivision flags)
         || cp is 0x2300 or 0x2328 or 0x23CF or (>= 0x23E9 and <= 0x23FA) // ⌚ ⌨ ⏏ ⏩…⏺
         || cp is 0x00A9 or 0x00AE or 0x203C or 0x2049 or 0x2122 or 0x2139 or 0x3030 or 0x303D or 0x3297 or 0x3299;
-
-    /// <summary>
-    /// True when <paramref name="text"/> mentions <paramref name="myName"/> (Steam name, case-insensitive, at least two
-    /// characters so one-letter names don't light up every line).
-    /// </summary>
-    public static bool Mentions(string text, string? myName)
-    {
-        if (string.IsNullOrWhiteSpace(myName)) return false;
-        string name = myName!.Trim();
-        if (TextSanitizer.TextLength(name) < 2) return false;
-        return CultureInfo.InvariantCulture.CompareInfo.IndexOf(text, name, CompareOptions.IgnoreCase) >= 0;
-    }
 }

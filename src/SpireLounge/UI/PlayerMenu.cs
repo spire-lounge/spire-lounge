@@ -22,6 +22,8 @@ namespace SpireLounge.UI;
 /// <param name="CanKick">This player hosts the new run's lobby they are in (#65): [Send Away] · [Send Away and Block].</param>
 /// <param name="Kick">Sends them away; the argument is "also block". The place shows its own "sent away" line.</param>
 /// <param name="ViewRoom">The room they host in the Lounge list now ("Recent Players").</param>
+/// <param name="CallName">From a chat line (#215): their name when they can be called in its tab, else null.</param>
+/// <param name="Call">Puts "@name" into the chat's text field.</param>
 internal sealed record PlayerMenuTarget(
     ulong SteamId,
     string Name,
@@ -29,12 +31,14 @@ internal sealed record PlayerMenuTarget(
     PersonTag? Seen = null,
     Func<bool>? CanKick = null,
     Action<bool>? Kick = null,
-    Action? ViewRoom = null);
+    Action? ViewRoom = null,
+    Func<string?>? CallName = null,
+    Action? Call = null);
 
 /// <summary>
 /// The name menu (#72; no block button on every row):
 /// right-click (or click) a player's name — or focus it with a controller and confirm — and a small menu opens
-/// there: Steam profile · add friend · (host, waiting room) send away · send away and block · block / unblock · copy
+/// there: (a chat line) "@name" · Steam profile · add friend · (host, waiting room) send away · send away and block · block / unblock · copy
 /// name (<see cref="PlayerMenus"/>). Block asks how long in the same menu ([This Session] / [Always]) with one line on
 /// what it does. One menu at a time, on top of the Lounge's screens and the chat (under the game's dialogs); a click
 /// outside, Esc or B closes it (<see cref="TakeInput"/>, patch #11), and focus goes back where it was.
@@ -292,7 +296,8 @@ internal static class PlayerMenu
         LoungeBlocked: BlockListStore.Current.IsBlocked(t.SteamId),
         SteamBlocked: LoungeDirectory.IsBlocked(t.SteamId),
         CanKick: t.Kick != null && (t.CanKick?.Invoke() ?? false),
-        HasRoom: t.ViewRoom != null);
+        HasRoom: t.ViewRoom != null,
+        CanCall: t.Call != null && t.CallName?.Invoke() != null);
 
     /// <summary>What the open menu offers (the autotest kit reads it); empty when closed.</summary>
     public static IReadOnlyList<PlayerMenuItem> OpenItems => IsOpen && _target is { } t ? ItemsFor(t) : Array.Empty<PlayerMenuItem>();
@@ -319,7 +324,8 @@ internal static class PlayerMenu
         var buttons = new List<(string Name, string Text, bool Enabled, Action? Do)>();
         foreach (PlayerMenuItem item in ItemsFor(t))
         {
-            buttons.Add(("Menu" + item, LoungeText.Get(ItemKey(item)), item != PlayerMenuItem.SteamBlocked, item == PlayerMenuItem.SteamBlocked ? null : () => Do(item)));
+            string text = item == PlayerMenuItem.Call ? "@" + t.CallName?.Invoke() : LoungeText.Get(ItemKey(item)); // #215: what it puts in is its own label
+            buttons.Add(("Menu" + item, text, item != PlayerMenuItem.SteamBlocked, item == PlayerMenuItem.SteamBlocked ? null : () => Do(item)));
         }
         Build(Title(t), null, buttons);
     }
@@ -347,6 +353,10 @@ internal static class PlayerMenu
         var id = new CSteamID(t.SteamId);
         switch (item)
         {
+            case PlayerMenuItem.Call:
+                Close(restoreFocus: false); // the text field takes it
+                t.Call?.Invoke();
+                return;
             case PlayerMenuItem.ViewRoom:
                 Close(restoreFocus: false);
                 t.ViewRoom?.Invoke();
@@ -448,6 +458,7 @@ internal static class PlayerMenu
         {
             NButton b = UiKit.TextButton(text, new Vector2(Width - 28, ItemHeight - 4), primary: false, () => Later(() => act?.Invoke()), out Label label, fontSize: 20);
             b.Name = name;
+            if (name == "Menu" + PlayerMenuItem.Call) label.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis; // a person's name, up to 32 letters
             if (!enabled)
             {
                 b.FocusMode = Control.FocusModeEnum.None;

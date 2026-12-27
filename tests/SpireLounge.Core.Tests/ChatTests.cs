@@ -185,18 +185,6 @@ public class ChatTests
     [InlineData("😀😀", "")]
     public void StripEmoji_KeepsLettersAndCjk(string input, string expected) => Assert.Equal(expected, ChatText.StripEmoji(input));
 
-    // ───────────── mentions ─────────────
-
-    [Fact]
-    public void Mentions_NameCaseInsensitive_NotOneLetterNames()
-    {
-        Assert.True(ChatText.Mentions("hey Moonfox, ready?", "moonfox"));
-        Assert.True(ChatText.Mentions("달토끼 준비됐어요?", "달토끼"));
-        Assert.False(ChatText.Mentions("a b c", "a"));
-        Assert.False(ChatText.Mentions("hello", null));
-        Assert.False(ChatText.Mentions("hello", "bob"));
-    }
-
     // ───────────── log ─────────────
 
     [Fact]

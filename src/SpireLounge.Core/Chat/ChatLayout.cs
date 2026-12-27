@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace SpireLounge.Core.Chat;
 
@@ -44,8 +45,8 @@ public enum LoungeView
 }
 
 /// <summary>
-/// A rectangle tied to a screen point: <see cref="AnchorX"/> / <see cref="AnchorY"/> are 0, 0.5 or 1 of the screen, and
-/// <see cref="Left"/> / <see cref="Top"/> the offset from there (game units, 1920 × 1080). Ultra-wide screens keep the
+/// A rectangle tied to a screen point: <see cref="AnchorX"/> / <see cref="AnchorY"/> are 0, 0.5 or 1 of the screen (any
+/// share of it for a window the player dragged, <see cref="ChatSpot"/>), and <see cref="Left"/> / <see cref="Top"/> the offset from there (game units, 1920 × 1080). Ultra-wide screens keep the
 /// chat in its corner.
 /// </summary>
 public readonly record struct ChatRect(float AnchorX, float AnchorY, float Left, float Top, float Width, float Height)
@@ -54,9 +55,12 @@ public readonly record struct ChatRect(float AnchorX, float AnchorY, float Left,
     public float Bottom => Top + Height;
 
     /// <summary>Where it lands on a 1920 × 1080 screen.</summary>
-    public ScreenBox OnScreen => new(
-        AnchorX * ChatLayout.ScreenWidth + Left, AnchorY * ChatLayout.ScreenHeight + Top,
-        AnchorX * ChatLayout.ScreenWidth + Right, AnchorY * ChatLayout.ScreenHeight + Bottom);
+    public ScreenBox OnScreen => On(ChatLayout.ScreenWidth, ChatLayout.ScreenHeight);
+
+    /// <summary>Where it lands on a screen of this size (game units).</summary>
+    public ScreenBox On(float width, float height) => new(
+        AnchorX * width + Left, AnchorY * height + Top,
+        AnchorX * width + Right, AnchorY * height + Bottom);
 }
 
 /// <summary>A box on the 1920 × 1080 screen (game units): left, top, right, bottom.</summary>
@@ -90,6 +94,8 @@ public readonly record struct ChatPlacement(ChatRect Button, ChatRect Window, Ch
 /// sits in the chosen corner; the open window takes the button's place and grows away from the edge; the folded
 /// preview lines stack on the side of the button away from the edge.</item>
 /// </list>
+/// A window the player dragged on that screen (#214) is where they put it, in the size it has in its usual place; the
+/// folded button and the preview don't move with it.
 /// </summary>
 public static class ChatLayout
 {
@@ -138,12 +144,16 @@ public static class ChatLayout
     /// <summary>True when the corner option decides the place here (in a run); the waiting room has its own (#72).</summary>
     public static bool CornerApplies(ChatContext context) => context == ChatContext.Run;
 
-    public static ChatPlacement Place(ChatSettings s, ChatContext context, LobbyScreenKind lobby = LobbyScreenKind.Usual) => context switch
+    public static ChatPlacement Place(ChatSettings s, ChatContext context, LobbyScreenKind lobby = LobbyScreenKind.Usual)
     {
-        ChatContext.Lobby => PlaceInLobby(s, lobby),
-        ChatContext.Lounge => PlaceInLounge(s),
-        _ => PlaceInRun(s),
-    };
+        ChatPlacement usual = context switch
+        {
+            ChatContext.Lobby => PlaceInLobby(s, lobby),
+            ChatContext.Lounge => PlaceInLounge(s),
+            _ => PlaceInRun(s),
+        };
+        return s.SpotOn(context) is { } spot ? usual with { Window = spot.Rect(usual.Window.Width, usual.Window.Height) } : usual;
+    }
 
     // ── the Lounge's room list (#66, #85) ──
 
@@ -170,11 +180,15 @@ public static class ChatLayout
     /// (<see cref="ChatScreens.LoungeViews"/>). The list and a room's detail always do; the full panels (room setup,
     /// quick join, blocked people, recent players, the Lounge settings) never do — the chat folds while one is open
     /// (<see cref="LoungeChatFold"/>). The code entry is narrow: a narrow window fits beside it.
+    /// #214: over the list and the detail a window the player dragged stays wherever they put it; it folds only for a
+    /// panel it would lie on, on the screen they have (<paramref name="width"/> × <paramref name="height"/>).
     /// </summary>
-    public static bool LoungeWindowFits(ChatSettings s, LoungeView view)
+    public static bool LoungeWindowFits(ChatSettings s, LoungeView view, float width = ScreenWidth, float height = ScreenHeight)
     {
-        ScreenBox window = Place(s, ChatContext.Lounge).Window.OnScreen;
-        foreach (ScreenBox control in ChatScreens.LoungeControls(view))
+        if (s.SpotOn(ChatContext.Lounge) == null) (width, height) = (ScreenWidth, ScreenHeight); // the usual place: one answer for every screen
+        else if (view is LoungeView.List or LoungeView.Detail) return true;
+        ScreenBox window = Place(s, ChatContext.Lounge).Window.On(width, height);
+        foreach (ScreenBox control in ChatScreens.LoungeControls(view, width, height))
         {
             if (window.Overlaps(control)) return false;
         }
@@ -347,9 +361,20 @@ public static class ChatScreens
     };
 
     // The Lounge's own controls (NLoungeSubmenu and its panels, #66 · #85), from their UiKit.Place offsets.
-    private static readonly ScreenBox LoungeBack = new(0, 710, 215, 880);          // the game's back button
-    private static readonly ScreenBox LoungeTwoButtons = new(625, 913, 1295, 991); // [Find] / [Next] and [Cancel] / [Close]
-    private static readonly ScreenBox LoungeOneButton = new(803, 913, 1118, 991);  // [Close] alone
+    // Each is written as it lies on 1920 × 1080 and tied to what its node is anchored to, so it is right on the other
+    // screens too (#214: Steam Deck's is 120 taller): the screen's top or bottom edge, or its middle.
+    private static readonly ChatRect LoungeBack = Tied(0, 1, 0, 710, 215, 880);    // the game's back button: bottom left
+    private static readonly ChatRect LoungeTwoButtons = Bottom(625, 913, 1295, 991); // [Find] / [Next] and [Cancel] / [Close]
+    private static readonly ChatRect LoungeOneButton = Bottom(803, 913, 1118, 991);  // [Close] alone
+
+    private static ChatRect Top(float x1, float y1, float x2, float y2) => Tied(0.5f, 0, x1, y1, x2, y2);
+
+    private static ChatRect Middle(float x1, float y1, float x2, float y2) => Tied(0.5f, 0.5f, x1, y1, x2, y2);
+
+    private static ChatRect Bottom(float x1, float y1, float x2, float y2) => Tied(0.5f, 1, x1, y1, x2, y2);
+
+    private static ChatRect Tied(float anchorX, float anchorY, float x1, float y1, float x2, float y2) =>
+        new(anchorX, anchorY, x1 - anchorX * ChatLayout.ScreenWidth, y1 - anchorY * ChatLayout.ScreenHeight, x2 - x1, y2 - y1);
 
     /// <summary>
     /// What the chat must stay off on each Lounge window (#85): the folded button and the preview on all of them, the
@@ -357,39 +382,40 @@ public static class ChatScreens
     /// the open window may cover their right part (the player opened it), as decided for #66. A full panel counts as one
     /// control: its tickboxes and fields fill it.
     /// </summary>
-    public static readonly IReadOnlyDictionary<LoungeView, IReadOnlyList<ScreenBox>> LoungeViews = new Dictionary<LoungeView, IReadOnlyList<ScreenBox>>
+    public static readonly IReadOnlyDictionary<LoungeView, IReadOnlyList<ChatRect>> LoungeViews = new Dictionary<LoungeView, IReadOnlyList<ChatRect>>
     {
         [LoungeView.List] = new[]
         {
             LoungeBack,
-            new ScreenBox(200, 79, 612, 201),     // [Settings] · [My Mods]
-            new ScreenBox(480, 143, 1340, 199),   // the search box and [Filter] (#107)
-            new ScreenBox(1450, 151, 1750, 191),  // "Friends' rooms only"
-            new ScreenBox(1140, 856, 1750, 904),  // [Recent Players] · [Blocked People]
-            new ScreenBox(770, 856, 1110, 904),   // "◀ 2 / 3 ▶" and the LB / RB glyphs beside it (#116)
-            new ScreenBox(350, 913, 1570, 991),   // [Join with Code] [Quick Join] [Host a Room] [Refresh]
+            Top(200, 79, 612, 201),         // [Settings] · [My Mods]
+            Top(480, 143, 1340, 199),       // the search box and [Filter] (#107)
+            Top(1450, 151, 1750, 191),      // "Friends' rooms only"
+            Middle(1140, 856, 1750, 904),   // [Recent Players] · [Blocked People]
+            Middle(770, 856, 1110, 904),    // "◀ 2 / 3 ▶" and the LB / RB glyphs beside it (#116)
+            Bottom(350, 913, 1570, 991),    // [Join with Code] [Quick Join] [Host a Room] [Refresh]
         },
         [LoungeView.Detail] = new[]
         {
             LoungeBack,
-            new ScreenBox(200, 210, 1720, 356),   // title, facts, the players' name tags, the host's rule
-            new ScreenBox(236, 356, 856, 850),    // the left column: the leave policy button, the mods' tickboxes
-            new ScreenBox(200, 856, 500, 904),    // [Ask the Host]
-            new ScreenBox(1420, 856, 1720, 904),  // [Block This Person]
-            new ScreenBox(467, 913, 1453, 991),   // [Join] / [Match Mods] / [Close] (three at most)
+            Middle(200, 210, 1720, 356),    // title, facts, the players' name tags, the host's rule
+            Middle(236, 356, 856, 850),     // the left column: the leave policy button, the mods' tickboxes
+            Middle(200, 856, 500, 904),     // [Ask the Host]
+            Middle(1420, 856, 1720, 904),   // [Block This Person]
+            Bottom(467, 913, 1453, 991),    // [Join] / [Match Mods] / [Close] (three at most)
         },
-        [LoungeView.Setup] = new[] { LoungeBack, new ScreenBox(190, 200, 1730, 900), LoungeTwoButtons },
-        [LoungeView.QuickJoin] = new[] { LoungeBack, new ScreenBox(190, 150, 1730, 900), new ScreenBox(430, 913, 1490, 991) }, // #199: three buttons after a search that found nothing
-        [LoungeView.Filter] = new[] { LoungeBack, new ScreenBox(190, 150, 1730, 900), LoungeTwoButtons }, // #107: the same window
+        [LoungeView.Setup] = new[] { LoungeBack, Middle(190, 170, 1730, 906), LoungeTwoButtons },
+        [LoungeView.QuickJoin] = new[] { LoungeBack, Middle(190, 150, 1730, 900), Bottom(430, 913, 1490, 991) }, // #199: three buttons after a search that found nothing
+        [LoungeView.Filter] = new[] { LoungeBack, Middle(190, 150, 1730, 900), LoungeTwoButtons }, // #107: the same window
         // Grows with rooms sharing a code: downward to the buttons, then upward.
-        [LoungeView.CodeEntry] = new[] { LoungeBack, new ScreenBox(520, 150, 1400, 900), LoungeTwoButtons },
-        [LoungeView.BlockedPeople] = new[] { LoungeBack, new ScreenBox(240, 210, 1680, 850), LoungeOneButton },
-        [LoungeView.RecentPlayers] = new[] { LoungeBack, new ScreenBox(340, 210, 1580, 850), LoungeOneButton },
-        [LoungeView.Settings] = new[] { new ScreenBox(460, 100, 1460, 980) }, // ChatSettingsPanel, over a shade
+        [LoungeView.CodeEntry] = new[] { LoungeBack, Middle(520, 150, 1400, 900), LoungeTwoButtons },
+        [LoungeView.BlockedPeople] = new[] { LoungeBack, Middle(240, 210, 1680, 850), LoungeOneButton },
+        [LoungeView.RecentPlayers] = new[] { LoungeBack, Middle(340, 210, 1580, 850), LoungeOneButton },
+        [LoungeView.Settings] = new[] { Middle(460, 100, 1460, 980) }, // ChatSettingsPanel, over a shade
     };
 
-    public static IReadOnlyList<ScreenBox> LoungeControls(LoungeView view) =>
-        LoungeViews.TryGetValue(view, out IReadOnlyList<ScreenBox>? boxes) ? boxes : LoungeViews[LoungeView.List];
+    /// <summary>Where they are on a screen of this size (game units).</summary>
+    public static IReadOnlyList<ScreenBox> LoungeControls(LoungeView view, float width = ChatLayout.ScreenWidth, float height = ChatLayout.ScreenHeight) =>
+        (LoungeViews.TryGetValue(view, out IReadOnlyList<ChatRect>? controls) ? controls : LoungeViews[LoungeView.List]).Select(c => c.On(width, height)).ToList();
 
     /// <summary>Combat (combat_ui.tscn, combat_piles_container.tscn, end_turn_button.tscn, top_bar.tscn) and the map (map_screen.tscn).</summary>
     public static readonly IReadOnlyDictionary<string, IReadOnlyList<ScreenBox>> Run = new Dictionary<string, IReadOnlyList<ScreenBox>>

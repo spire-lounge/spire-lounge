@@ -90,6 +90,9 @@ public static class BlockedPeopleView
 /// <summary>What a name menu offers (#72). The menu shows them in this order.</summary>
 public enum PlayerMenuItem
 {
+    /// <summary>"@name" into the chat's text field (#215): from a chat line, when they can be called in its tab.</summary>
+    Call,
+
     /// <summary>The room they host, in the Lounge list now ("Recent Players").</summary>
     ViewRoom,
 
@@ -121,7 +124,9 @@ public enum PlayerMenuItem
 /// <summary>What the menu knows about the person and the place it opened.</summary>
 /// <param name="CanKick">This player hosts the new run's lobby the person is in (<see cref="Kicks.CanKick"/>).</param>
 /// <param name="HasRoom">The person hosts a room in the Lounge list now.</param>
-public sealed record PlayerMenuFacts(ulong Target, ulong Me, bool IsFriend, bool LoungeBlocked, bool SteamBlocked, bool CanKick = false, bool HasRoom = false);
+/// <param name="CanCall">The menu is a chat line's, and the "@" list of its tab has them (#215).</param>
+public sealed record PlayerMenuFacts(ulong Target, ulong Me, bool IsFriend, bool LoungeBlocked, bool SteamBlocked, bool CanKick = false, bool HasRoom = false,
+    bool CanCall = false);
 
 /// <summary>The one name menu (#72): a right-click on a name offers block, add friend and the rest, wherever a name shows.</summary>
 public static class PlayerMenus
@@ -131,6 +136,7 @@ public static class PlayerMenus
         var items = new List<PlayerMenuItem>();
         if (f.Target == 0) return items;
         bool me = f.Target == f.Me;
+        if (f.CanCall && !me) items.Add(PlayerMenuItem.Call);
         if (f.HasRoom && !me) items.Add(PlayerMenuItem.ViewRoom);
         items.Add(PlayerMenuItem.Profile);
         if (me)

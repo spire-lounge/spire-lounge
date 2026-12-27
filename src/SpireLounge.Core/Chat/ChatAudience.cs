@@ -21,6 +21,9 @@ public sealed class ChatAudience
     private readonly HashSet<ulong> _reported = new();
     private ulong _lobby;
 
+    /// <summary>Seen with the Lounge in this lobby since the last <see cref="Look"/> began on it.</summary>
+    public bool Has(ulong lobby, ulong id) => lobby != 0 && lobby == _lobby && _hasLounge.Contains(id);
+
     /// <summary>
     /// One look at the <paramref name="members"/> of <paramref name="lobby"/> at <paramref name="now"/> (seconds): the
     /// players to report now. <paramref name="hasLounge"/> reads one member's data.

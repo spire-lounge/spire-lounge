@@ -156,6 +156,10 @@ public class BlockGateTests
         Assert.Equal(new[] { PlayerMenuItem.Profile, PlayerMenuItem.CopyName }, PlayerMenus.Items(new PlayerMenuFacts(Me, Me, false, false, false, CanKick: true, HasRoom: true)));
         Assert.Empty(PlayerMenus.Items(new PlayerMenuFacts(0, Me, false, false, false)));
         Assert.Equal(PlayerMenuItem.ViewRoom, PlayerMenus.Items(new PlayerMenuFacts(Friend, Me, true, false, false, HasRoom: true))[0]);
+        // #215: calling them comes first, and only where they can be called; never myself.
+        Assert.Equal(PlayerMenuItem.Call, PlayerMenus.Items(new PlayerMenuFacts(Friend, Me, true, false, false, CanCall: true))[0]);
+        Assert.DoesNotContain(PlayerMenuItem.Call, PlayerMenus.Items(new PlayerMenuFacts(Friend, Me, true, false, false)));
+        Assert.DoesNotContain(PlayerMenuItem.Call, PlayerMenus.Items(new PlayerMenuFacts(Me, Me, false, false, false, CanCall: true)));
     }
 
     // ───────────── sent away, then [Apply and Quit] (#72) ─────────────

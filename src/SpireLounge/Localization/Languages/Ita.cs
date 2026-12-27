@@ -483,6 +483,7 @@ internal static class Ita
         ["CHATSET.corner.bottomRight"] = "In basso a destra",
         ["CHATSET.corner.middleRight"] = "Destra",
         ["CHATSET.corner.topRight"] = "In alto a destra",
+        ["CHATSET.corner.custom"] = "Personalizzata",
         ["CHATSET.width"] = "Larghezza",
         ["CHATSET.width.narrow"] = "Stretta",
         ["CHATSET.width.medium"] = "Media",

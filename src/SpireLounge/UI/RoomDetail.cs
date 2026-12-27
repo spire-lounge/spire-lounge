@@ -6,6 +6,7 @@ using Godot;
 using MegaCrit.Sts2.Core.Nodes.CommonUi;
 using MegaCrit.Sts2.Core.Nodes.GodotExtensions;
 using SpireLounge.Core;
+using SpireLounge.Core.Chat;
 using SpireLounge.Game;
 using SpireLounge.Localization;
 using SpireLounge.Steam;
@@ -220,42 +221,42 @@ internal sealed class RoomDetail
         Update(entry);
     }
 
-    /// <summary>Room the table leaves at its right for the chat window, and whether its columns are narrowed for it.</summary>
-    private int _reserved;
+    /// <summary>Room the table leaves at its left and right for the chat window.</summary>
+    private (int Left, int Right) _reserved;
 
     /// <summary>
-    /// #96: while the chat window is open over the table, the table ends left of it and its columns narrow
+    /// #96: while the chat window is open over the table, the table ends beside it and its columns narrow
     /// (<see cref="Compact"/>), so every column stays readable. The window folds: the table takes its width back.
+    /// #214: beside a window the player dragged, on the side with room (<see cref="TableBesideChat"/>).
     /// </summary>
     private void FitBesideChat()
     {
         if (!GodotObject.IsInstanceValid(_tableMargin) || !_tableMargin.IsInsideTree()) return;
-        int reserve = 0;
+        (int Left, int Right) reserve = (0, 0);
         if (_tableMargin.IsVisibleInTree() && ChatWindow.Instance?.OpenWindowBox is { } w)
         {
             Rect2 t = _tableMargin.GetGlobalRect();
             bool across = w.Position.Y < t.End.Y && w.End.Y > t.Position.Y;
-            if (across && w.Position.X < t.End.X) reserve = (int)Math.Ceiling(Math.Min(t.End.X - w.Position.X + 12, t.Size.X - MinTableWidth));
+            if (across) reserve = TableBesideChat.Reserve(t.Position.X, t.End.X, w.Position.X, w.End.X);
         }
-        reserve = Math.Max(0, reserve);
         if (reserve == _reserved) return;
         _reserved = reserve;
-        _tableMargin.AddThemeConstantOverride("margin_right", reserve);
-        bool compact = reserve > 0;
+        _tableMargin.AddThemeConstantOverride("margin_left", reserve.Left);
+        _tableMargin.AddThemeConstantOverride("margin_right", reserve.Right);
+        bool compact = reserve != (0, 0);
         if (Compact == compact) return;
         Compact = compact;
         foreach (Node n in _table.FindChildren("*", "Label", true, false))
         {
             if (n is Label l && l.HasMeta(ColumnMeta)) l.CustomMinimumSize = new Vector2(ColumnWidth(l.GetMeta(ColumnMeta).AsInt32()), 0);
         }
-        LoungeLog.Info(compact ? $"room detail: table beside the chat window ({reserve} px)" : "room detail: table at full width");
+        LoungeLog.Info(compact ? $"room detail: table beside the chat window ({reserve.Left} px left, {reserve.Right} px right)" : "room detail: table at full width");
     }
 
     /// <summary>Narrower columns beside the chat window (#96); the name column takes what is left.</summary>
     private static bool Compact;
 
     private const string ColumnMeta = "sl_column_width";
-    private const int MinTableWidth = 720;
 
     private static float ColumnWidth(int width) => Compact ? MathF.Round(width * 0.62f) : width;
 

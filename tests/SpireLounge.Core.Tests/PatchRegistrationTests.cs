@@ -25,7 +25,7 @@ public class PatchRegistrationTests
     }
 
     private static readonly Regex PatchClass = new(
-        @"\[HarmonyPatch\([^\n]*\)\]\s*(?:\[[^\n]*\]\s*)*(?:internal|public)\s+static\s+class\s+(\w+)", RegexOptions.CultureInvariant);
+        @"\[HarmonyPatch(?:\([^\n]*\))?\]\s*(?:\[[^\n]*\]\s*)*(?:internal|public)\s+static\s+class\s+(\w+)", RegexOptions.CultureInvariant);
 
     public static IEnumerable<object[]> PatchClasses() =>
         Directory.GetFiles(Path.Combine(SourceDir(), "Patches"), "*.cs")
@@ -40,6 +40,7 @@ public class PatchRegistrationTests
         Assert.Contains("AscensionCapPatch", names);
         Assert.Contains("AscensionGuardPatch", names);
         Assert.Contains("AscensionGatePopupPatch", names);
+        Assert.Contains("ChatMousePatch", names); // [HarmonyPatch] with TargetMethods (#214)
     }
 
     [Theory]

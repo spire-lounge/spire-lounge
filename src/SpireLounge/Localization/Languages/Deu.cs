@@ -484,6 +484,7 @@ internal static class Deu
         ["CHATSET.corner.bottomRight"] = "Unten rechts",
         ["CHATSET.corner.middleRight"] = "Rechts",
         ["CHATSET.corner.topRight"] = "Oben rechts",
+        ["CHATSET.corner.custom"] = "Eigene",
         ["CHATSET.width"] = "Breite",
         ["CHATSET.width.narrow"] = "Schmal",
         ["CHATSET.width.medium"] = "Mittel",

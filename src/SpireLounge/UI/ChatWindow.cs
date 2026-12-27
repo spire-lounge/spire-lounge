@@ -31,7 +31,7 @@ namespace SpireLounge.UI;
 /// Lines are plain labels (design doc §7.1). A name opens the name menu — profile, add friend, block … (#72,
 /// <see cref="PlayerMenu"/>; #64 had a [Block] on every line).
 /// The look follows <see cref="ChatSettings"/>; the settings panel (<see cref="ChatSettingsPanel"/>) opens from the
-/// window's [Settings].
+/// window's [Settings]. The mouse drags the open window by its title bar (#214, <see cref="ChatMover"/>).
 /// </summary>
 internal sealed class ChatWindow
 {
@@ -78,6 +78,9 @@ internal sealed class ChatWindow
     private readonly HBoxContainer _inputRow;
     private readonly NMegaLineEdit _input;
 
+    /// <summary>#215: the list of people on "@", and the emoji button with its window.</summary>
+    private readonly ChatTyping _typing;
+
     /// <summary>
     /// #151: the tab the text in <see cref="_input"/> was typed for; null while it is empty. A line only goes
     /// to the tab the player chose: when that tab goes away (the host turned the room's chat off, the questions ended
@@ -106,6 +109,7 @@ internal sealed class ChatWindow
     private long _swallowBackUntil;
     private long _noteAt;
     private ChatPlacement _placement;
+    private readonly ChatMover _mover;
     private readonly LoungeChatFold _loungeFold = new();
 
     public bool IsOpen => ChatSession.IsOpen;
@@ -250,12 +254,14 @@ internal sealed class ChatWindow
         };
         _input.Connect(LineEdit.SignalName.TextSubmitted, Callable.From<string>(OnSubmitted));
         // #151: the text belongs to the tab it was typed in (set by the first character, moved by a tab click).
-        _input.Connect(LineEdit.SignalName.TextChanged, Callable.From<string>(t => _typingFor = t.Length == 0 ? null : _typingFor ?? ChatSession.Current));
+        _input.Connect(LineEdit.SignalName.TextChanged, Callable.From<string>(OnTyped));
         _input.Connect(Control.SignalName.GuiInput, Callable.From<InputEvent>(OnInputGui));
         _inputRow.AddChild(_input);
         _inputRow.AddChild(WordButton("ChatSendButton", "CHAT.send", () => Later(() => OnSubmitted(_input.Text))));
 
         Root.AddChild(_window);
+        _typing = new ChatTyping(Root, _inputRow, _input, new Vector2(IconButtonWidth, ButtonHeight), OnTyped, () => FocusInput()); // #215: over the window
+        _mover = new ChatMover(Root, _window, GripBottom, () => _typing.OpenBox, _typing.PlaceOpen); // #214
 
         var timer = new Timer { WaitTime = 0.25, Autostart = true, OneShot = false, ProcessMode = Node.ProcessModeEnum.Always };
         timer.Connect(Timer.SignalName.Timeout, Callable.From(Tick));
@@ -292,6 +298,15 @@ internal sealed class ChatWindow
     /// <summary>#96: where the open window is (null while folded or hidden).</summary>
     public Rect2? OpenWindowBox => IsOpen && Root.IsVisibleInTree() && _window.IsVisibleInTree() ? _window.GetGlobalRect() : null;
 
+    /// <summary>#214: the window is dragged by what is above this line (from its top): the title bar and the tabs under it.</summary>
+    private float GripBottom() => (_tabs.Visible ? (Control)_tabs : _header).GetGlobalRect().End.Y - _window.GlobalPosition.Y;
+
+    /// <summary>#214: a mouse event for the open window alone (<see cref="ChatMover.Keeps"/>).</summary>
+    public bool KeepsMouse(InputEvent e) => GodotObject.IsInstanceValid(_window) && _mover.Keeps(e);
+
+    /// <summary>#85: whether the open window has a place on this Lounge window, on the screen as it is (#214).</summary>
+    public bool LoungeFits(LoungeView view) => ChatLayout.LoungeWindowFits(ChatSession.Settings, view, Root.Size.X, Root.Size.Y);
+
     /// <summary>After the layout settles (the window's size comes a frame later).</summary>
     private static void TellMoved() => Callable.From(() =>
     {
@@ -306,7 +321,7 @@ internal sealed class ChatWindow
     }).CallDeferred();
 
     /// <summary>#96: the player uses a pad (or keys only): the game moves a focus instead of a mouse.</summary>
-    private static bool PadMode => NControllerManager.Instance?.IsUsingDirectionalNavigation == true;
+    internal static bool PadMode => NControllerManager.Instance?.IsUsingDirectionalNavigation == true;
 
     /// <summary>#96: a pad, not the keyboard-only mode (which also moves a focus but types with keys).</summary>
     private static bool UsingPad => NControllerManager.Instance?.InputType == InputType.Controller;
@@ -444,6 +459,7 @@ internal sealed class ChatWindow
                 RenderTabs(); // the questions tab counts the people asking
             }
             if (IsOpen && (ChatSession.Log.Version != _renderedVersion || current != _renderedChannel)) RenderLines();
+            if (IsOpen) _typing.Tick();
         }
         catch (Exception e)
         {
@@ -480,7 +496,7 @@ internal sealed class ChatWindow
     private void FollowLoungeView()
     {
         LoungeView? view = ChatSession.Screen == ChatScreen.Lounge ? ChatSession.LoungeView : null;
-        bool fits = view is not { } v || ChatLayout.LoungeWindowFits(ChatSession.Settings, v);
+        bool fits = view is not { } v || LoungeFits(v);
         switch (_loungeFold.OnView(view, fits, IsOpen))
         {
             case LoungeChatFold.Step.Fold:
@@ -549,6 +565,7 @@ internal sealed class ChatWindow
     /// <summary>Shows <paramref name="channel"/>'s lines (a click on its tab).</summary>
     public void SelectTab(ChatChannel channel)
     {
+        _typing.Close();
         CloseLanguagePicker();
         ChatSession.Select(channel);
         if (_input.Text.Length > 0) _typingFor = channel; // the player takes the text to this tab
@@ -577,6 +594,7 @@ internal sealed class ChatWindow
     public void OpenLanguagePicker()
     {
         if (ChatSession.Current is not { Kind: ChatChannelKind.Lounge } c) return;
+        _typing.Close();
         Clear(_langPicker);
         string mine = ProfileStore.MyLanguage;
         foreach (string code in MemberLanguages.Known)
@@ -634,6 +652,7 @@ internal sealed class ChatWindow
         _button.Visible = false;
         _preview.Visible = false;
         _window.Visible = true;
+        _typing.Refresh();
         RenderLines();
         RenderNote();
         RenderBadge();
@@ -650,12 +669,14 @@ internal sealed class ChatWindow
 
     private void FoldWindow()
     {
+        _mover.End(); // #214: folded with the button down (Esc, the room closed): it stays where it was dragged
         if (!IsOpen) return;
         // #96 (review): [Chat] takes a pad's focus back only from the chat itself; when the Lounge folds the chat for a
         // panel, the focus stays on that panel.
         bool focusWasHere = Root.GetViewport()?.GuiGetFocusOwner() is { } owner && Root.IsAncestorOf(owner);
         CloseSettings();
         CloseLanguagePicker();
+        _typing.Close();
         ChatSession.IsOpen = false;
         if (_input.IsEditing())
         {
@@ -703,6 +724,7 @@ internal sealed class ChatWindow
         {
             if (SettingsOpen) CloseSettings();
             else if (LanguagePickerOpen) CloseLanguagePicker();
+            else if (_typing.EmojiOpen) _typing.CloseEmoji();
             else Fold();
             _swallowBackUntil = ChatSession.NowMs + SwallowBackMs;
             return true;
@@ -796,6 +818,12 @@ internal sealed class ChatWindow
 
     private void OnInputGui(InputEvent e)
     {
+        if (!PlayerMenu.IsOpen && !SettingsOpen && !LanguagePickerOpen && _typing.TakeInput(e))
+        {
+            _input.AcceptEvent(); // #215: the open list's key
+            if (e.IsActionPressed(MegaInput.cancel)) _swallowBackUntil = ChatSession.NowMs + SwallowBackMs;
+            return;
+        }
         if (!e.IsActionPressed(MegaInput.cancel) || e.IsEcho()) return;
         _input.AcceptEvent();
         // One layer per Esc (#72, test-029 E16: Esc on the settings panel folded the chat too): the name menu, then the
@@ -804,8 +832,12 @@ internal sealed class ChatWindow
         if (PlayerMenu.IsOpen) Later(PlayerMenu.Close);
         else if (SettingsOpen) Later(CloseSettings);
         else if (LanguagePickerOpen) Later(CloseLanguagePicker);
+        else if (_typing.EmojiOpen) Later(_typing.CloseEmoji);
         else Later(Fold);
     }
+
+    /// <summary>The text field's text changed, by typing or from <see cref="ChatTyping"/>.</summary>
+    private void OnTyped(string text) => _typingFor = text.Length == 0 ? null : _typingFor ?? ChatSession.Current;
 
     private void OnSubmitted(string text)
     {
@@ -829,6 +861,7 @@ internal sealed class ChatWindow
         {
             _input.Text = "";
             _typingFor = null;
+            _typing.Close();
         }
         Later(() => FocusInput());
     }
@@ -840,11 +873,13 @@ internal sealed class ChatWindow
     /// send the person away from the room (#65); the questions' host from the questions (#66 B). The chat room (C) has
     /// no one who can send others away: each player blocks for themself.
     /// </summary>
-    private static PlayerMenuTarget? MenuFor(ulong person, string name)
+    private PlayerMenuTarget? MenuFor(ulong person, string name)
     {
         if (person == 0 || ChatSession.Current is not { } channel) return null;
         PersonTag? seen = channel.Lobby != 0 ? Game.PlayerLanguages.Tag(new Steamworks.CSteamID(channel.Lobby), person) : null;
-        return channel.Kind switch
+        // #215: "@name" into the text field, for whom the "@" list of this tab has. The menu asks as it opens and again on the click.
+        string? CallName() => _inputRow.Visible && ReferenceEquals(channel, ChatSession.Current) ? ChatPeople.CallName(channel, person) : null;
+        PlayerMenuTarget target = channel.Kind switch
         {
             ChatChannelKind.Room => PlayerMenu.ForRoomMember(person, name, BlockSource.Chat, seen),
             ChatChannelKind.Ask when channel.IAmHost => new PlayerMenuTarget(person, name, BlockSource.Chat, seen,
@@ -852,7 +887,11 @@ internal sealed class ChatWindow
                 Kick: block => AskSession.SendAway(channel, person, block, seen)),
             _ => new PlayerMenuTarget(person, name, BlockSource.Chat, seen),
         };
+        return target with { CallName = CallName, Call = () => { if (CallName() is { } called) _typing.Call(called); } };
     }
+
+    /// <summary>The name a person called in a line has now; what the line says when Steam doesn't tell.</summary>
+    private static string CalledName(ulong person, string inLine) => Steam.LoungeDirectory.PlayerName(person) is { Length: > 0 } now ? now : inLine;
 
     /// <summary>For the autotest kit: blocks <paramref name="person"/> as the name menu on their chat line does.</summary>
     public void BlockFromChat(ulong person, BlockScope scope)
@@ -877,6 +916,7 @@ internal sealed class ChatWindow
     public void OpenSettings()
     {
         if (_settingsPanel != null || !ChatSession.Active) return;
+        _typing.Close();
         if (_input.IsEditing())
         {
             _input.Unedit();
@@ -903,8 +943,10 @@ internal sealed class ChatWindow
     /// <summary>Lays out and restyles everything for the current options and screen (lobby or run).</summary>
     private void ApplySettings()
     {
+        _mover.OnScreen(ChatSession.Context); // #214
         ChatSettings s = ChatSession.Settings;
         _placement = ChatLayout.Place(s, ChatSession.Context, ChatSession.LobbyKind); // #172: Dread's corner is its best streak
+        _placement = _placement with { Window = _mover.Place(_placement.Window, ChatSession.Context) };
         Put(_button, _placement.Button);
         Put(_window, _placement.Window);
         Put(_preview, _placement.Preview);
@@ -935,6 +977,7 @@ internal sealed class ChatWindow
         _windowBg.Visible = alpha > 0;
         if (ChatFonts.For(s.Font) is { } font) _input.AddThemeFontOverride("font", font);
         _input.AddThemeFontSizeOverride("font_size", s.FontSize);
+        if (IsOpen) _typing.Refresh();
 
         _renderedVersion = -1;
         _previewVersion = -1;
@@ -987,20 +1030,21 @@ internal sealed class ChatWindow
         RenderTabs();
         if (entry.Kind != ChatEntryKind.Message || entry.Mine) return;
         // The chat room (C) can be busy: no sound or flash for it unless it is the tab shown (or a line names me).
-        if (channel.Kind == ChatChannelKind.Lounge && !ReferenceEquals(channel, ChatSession.Current) && !entry.Mentioned) return;
         ChatSettings s = ChatSession.Settings;
+        bool named = entry.Mentioned && s.HighlightMentions; // #215: with the highlight off, a line that names me is one like the others
+        if (channel.Kind == ChatChannelKind.Lounge && !ReferenceEquals(channel, ChatSession.Current) && !named) return;
         if (s.Sound)
         {
             try
             {
-                NAudioManager.Instance?.PlayOneShot(AlertSound, entry.Mentioned ? 1f : 0.7f);
+                NAudioManager.Instance?.PlayOneShot(AlertSound, named ? 1f : 0.7f);
             }
             catch (Exception e)
             {
                 LoungeLog.Warn("chat sound failed: " + e.Message);
             }
         }
-        if (s.Flash) Flash(entry.Mentioned);
+        if (s.Flash) Flash(named);
     }
 
     private void Flash(bool strong)
@@ -1023,7 +1067,7 @@ internal sealed class ChatWindow
         if (_badge.Visible)
         {
             UiKit.SetText(_badge, unread > 99 ? "99+" : unread.ToString(System.Globalization.CultureInfo.InvariantCulture));
-            _badge.AddThemeColorOverride(ThemeConstants.Label.FontColor, mentions > 0 ? UiKit.Warn : new Color(1, 1, 1));
+            _badge.AddThemeColorOverride(ThemeConstants.Label.FontColor, mentions > 0 && ChatSession.Settings.HighlightMentions ? UiKit.Warn : new Color(1, 1, 1));
         }
     }
 
@@ -1164,10 +1208,17 @@ internal sealed class ChatWindow
         }
 
         Color textColor = e.Mine ? mine : e.Mentioned && s.HighlightMentions ? UiKit.Warn : UiKit.Cream;
-        Label text = LineLabel(ChatText.GlueEmoji(e.Text), textColor, s); // #72: an emoji stays with the word before it
+        string shown = ChatText.GlueEmoji(e.Text); // #72: an emoji stays with the word before it
+        Label text = LineLabel(shown, textColor, s);
         text.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         text.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         text.Name = "ChatText";
+        if (ChatNames.Moved(e.Named, e.Text, shown) is { Count: > 0 } calls)
+        {
+            // #215: "@name" in its own color; in the open window it opens that person's name menu.
+            ChatCalls.Show(text, calls, e.Seq.ToString(System.Globalization.CultureInfo.InvariantCulture), color => LineLabel(shown, color, s, outline: false),
+                withMenu ? (piece, call) => PlayerMenu.AttachMouse(piece, () => MenuFor(call.Person, CalledName(call.Person, shown.Substring(call.Start + 1, call.Length - 1)))) : null);
+        }
         row.AddChild(text);
 
         if (e.Mentioned && s.HighlightMentions)
@@ -1182,13 +1233,13 @@ internal sealed class ChatWindow
         return row;
     }
 
-    private static Label LineLabel(string text, Color color, ChatSettings s)
+    private static Label LineLabel(string text, Color color, ChatSettings s, bool outline = true)
     {
         var label = new Label { Text = text, MouseFilter = Control.MouseFilterEnum.Ignore, VerticalAlignment = VerticalAlignment.Top };
         if (ChatFonts.For(s.Font) is { } font) label.AddThemeFontOverride(ThemeConstants.Label.Font, font);
         label.AddThemeFontSizeOverride(ThemeConstants.Label.FontSize, s.FontSize);
         label.AddThemeColorOverride(ThemeConstants.Label.FontColor, color);
-        if (s.Outline)
+        if (s.Outline && outline)
         {
             label.AddThemeConstantOverride(ThemeConstants.Label.OutlineSize, Math.Max(4, s.FontSize / 4));
             label.AddThemeColorOverride(ThemeConstants.Label.FontOutlineColor, new Color(0, 0, 0, 0.85f));
@@ -1211,13 +1262,41 @@ internal sealed class ChatWindow
     /// <summary>What the chat shows now, as text (kit "chat_read").</summary>
     public (bool Visible, bool Open, int Unread, string Button, string Note, List<string> Preview, List<string> Lines) Describe()
     {
-        static string Text(Node n) => string.Join(" ", n.FindChildren("*", "Label", true, false).OfType<Label>().Where(l => l.IsVisibleInTree()).Select(l => l.Text));
+        static string Text(Node n) => string.Join(" ", n.FindChildren("*", "Label", true, false).OfType<Label>().Where(l => l.IsVisibleInTree() && l.Name != ChatCalls.CopyName).Select(l => l.Text));
         var preview = _preview.GetChildren().Select(Text).ToList();
         var lines = _lines.GetChildren().Select(Text).ToList();
         return (Root.Visible, IsOpen, ChatSession.Log.Unread, _buttonLabel.Text, _note.Text, preview, lines);
     }
 
+    /// <summary>#215: the names colored in the lines on screen, as drawn (kit "chat"): the open window's, or the preview's.</summary>
+    public IEnumerable<(string Name, bool Me, ulong Person, int Parts, Control Piece)> DescribeCalls() => ChatCalls.Describe(IsOpen ? _lines : _preview);
+
     public ChatPlacement Placement => _placement;
+
+    /// <summary>#214: the screen the window is placed on, in game units (kit "chat", "chat_drag").</summary>
+    public Vector2 ScreenSize => Root.Size;
+
+    /// <summary>
+    /// #214: a point of the open window to press (kit "chat_drag"): it is dragged by the "title", the margin over it
+    /// ("top") and the row right of the last tab ("tabs"), not by its "lines", nor by the "popup" over it (the margin of
+    /// the "@" list or the emoji window, #215). Null: no such point now.
+    /// </summary>
+    public Vector2? Grip(string part)
+    {
+        Rect2 window = _window.GetGlobalRect();
+        switch (part)
+        {
+            case "title" when _title.Size.X > 0: return _title.GetGlobalRect().GetCenter();
+            case "top": return new Vector2(window.GetCenter().X, window.Position.Y + ChatLayout.Padding / 2);
+            case "tabs" when _tabs.Visible && _tabs.GetChildren().OfType<Control>().LastOrDefault() is { } last:
+                Rect2 tab = last.GetGlobalRect();
+                float right = _tabs.GetGlobalRect().End.X;
+                return right - tab.End.X > 8 ? new Vector2((tab.End.X + right) / 2, tab.GetCenter().Y) : null;
+            case "lines": return _scroll.GetGlobalRect().GetCenter();
+            case "popup": return _typing.OpenBox is { } popup ? popup.Position + new Vector2(4, 4) : null;
+            default: return null;
+        }
+    }
 
     /// <summary>#204: where the open window's lines are scrolled to (kit "chat", <c>scroll</c>).</summary>
     public (bool Follows, bool AtEnd, double Value, double End, bool LastShown, long TopLine, double Into) DescribeScroll() => _follow.Describe();
@@ -1246,6 +1325,11 @@ internal sealed class ChatWindow
         }
         return outside;
     }
+
+    /// <summary>#215: the "@" list and the emoji window (kit "chat"), and the text field with its cursor.</summary>
+    public ChatTyping Typing => _typing;
+
+    public LineEdit Input => _input;
 
     /// <summary>The window's title and tab texts as drawn (kit "chat").</summary>
     public (string Title, List<string> Tabs) DescribeTabs() =>

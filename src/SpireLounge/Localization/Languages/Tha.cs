@@ -483,6 +483,7 @@ internal static class Tha
         ["CHATSET.corner.bottomRight"] = "ขวาล่าง",
         ["CHATSET.corner.middleRight"] = "ขวา",
         ["CHATSET.corner.topRight"] = "ขวาบน",
+        ["CHATSET.corner.custom"] = "กำหนดเอง",
         ["CHATSET.width"] = "ความกว้าง",
         ["CHATSET.width.narrow"] = "แคบ",
         ["CHATSET.width.medium"] = "กลาง",

@@ -485,6 +485,7 @@ internal static class Esp
         ["CHATSET.corner.bottomRight"] = "Inferior derecha",
         ["CHATSET.corner.middleRight"] = "Derecha",
         ["CHATSET.corner.topRight"] = "Superior derecha",
+        ["CHATSET.corner.custom"] = "Personalizada",
         ["CHATSET.width"] = "Ancho",
         ["CHATSET.width.narrow"] = "Angosto",
         ["CHATSET.width.medium"] = "Medio",

@@ -51,6 +51,9 @@ internal sealed class LoungeSettings
     /// <summary>Chat options (#64). Normalized when read (<see cref="SpireLounge.Core.Chat.ChatSettings.Normalized"/>).</summary>
     public SpireLounge.Core.Chat.ChatSettings? Chat { get; set; }
 
+    /// <summary>The chat's last used emoji (#215), newest first. Not a chat option: [Defaults] leaves them. Raw JSON like <see cref="LastRoom"/>: see <see cref="SpireLounge.Core.Chat.ChatEmojis.Read"/>.</summary>
+    public JsonElement? RecentEmoji { get; set; }
+
     /// <summary>Main language and country shown next to this player's name (#77). Normalized when read.</summary>
     public SpireLounge.Core.ProfileSettings? Profile { get; set; }
 

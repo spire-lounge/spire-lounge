@@ -48,6 +48,8 @@ internal sealed class Hint
     private Color _color;
     private bool _tipOpen;
     private bool _decided;
+    private bool _blank;
+    private Control.FocusModeEnum _iconFocus;
 
     /// <param name="name">Node name (the kit finds the part and its icon by it).</param>
     /// <param name="room">Fixed width for the words; 0 = the part's own width once placed.</param>
@@ -122,6 +124,25 @@ internal sealed class Hint
         if (string.IsNullOrEmpty(text) || text.IndexOf('\n') >= 0) return 0;
         if (_label.GetThemeFont(ThemeConstants.Label.Font) is not { } font) return 0;
         return font.GetStringSize(text, HorizontalAlignment.Left, -1, _fontSize).X + _label.GetThemeConstant(ThemeConstants.Label.OutlineSize);
+    }
+
+    /// <summary>
+    /// #214: true = nothing to see, point at or focus, while the part keeps its room, so what is below it stays where it
+    /// is (words that don't hold for now). <see cref="Text"/> is kept.
+    /// </summary>
+    public bool Blank
+    {
+        get => _blank;
+        set
+        {
+            if (_blank == value) return;
+            _blank = value;
+            Root.Modulate = value ? Colors.Transparent : Colors.White;
+            Icon.MouseFilter = value ? Control.MouseFilterEnum.Ignore : Control.MouseFilterEnum.Stop;
+            if (value) (_iconFocus, Icon.FocusMode) = (Icon.FocusMode, Control.FocusModeEnum.None);
+            else Icon.FocusMode = _iconFocus;
+            if (value) CloseTip();
+        }
     }
 
     /// <summary>The "?" while shown (a controller stop at the end of its line), else null.</summary>
@@ -256,7 +277,7 @@ internal sealed class Hint
             {
                 if (!w.TryGetTarget(out Hint? h)) continue;
                 if (!GodotObject.IsInstanceValid(h.Root) || !h.Root.IsInsideTree() || !h.Root.IsVisibleInTree()) continue;
-                if (h.Shape == HintShape.None) continue;
+                if (h.Shape == HintShape.None || h.Blank) continue;
                 list.Add(h);
             }
             return list.OrderBy(h => h.Root.GlobalPosition.Y).ThenBy(h => h.Root.GlobalPosition.X).ToList();

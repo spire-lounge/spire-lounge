@@ -483,6 +483,7 @@ internal static class Pol
         ["CHATSET.corner.bottomRight"] = "Prawy dolny",
         ["CHATSET.corner.middleRight"] = "Po prawej",
         ["CHATSET.corner.topRight"] = "Prawy górny",
+        ["CHATSET.corner.custom"] = "Własna",
         ["CHATSET.width"] = "Szerokość",
         ["CHATSET.width.narrow"] = "Wąski",
         ["CHATSET.width.medium"] = "Średni",

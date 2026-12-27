@@ -483,6 +483,7 @@ internal static class Zht
         ["CHATSET.corner.bottomRight"] = "右下",
         ["CHATSET.corner.middleRight"] = "右側",
         ["CHATSET.corner.topRight"] = "右上",
+        ["CHATSET.corner.custom"] = "自訂",
         ["CHATSET.width"] = "寬度",
         ["CHATSET.width.narrow"] = "窄",
         ["CHATSET.width.medium"] = "中",

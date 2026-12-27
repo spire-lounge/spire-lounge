@@ -294,6 +294,7 @@ internal static class ChatSession
         LobbyKind = kind;
         ReadRoomChat();
         TellWhoCantSee();
+        if (Active) ChatPeople.NoteMyName(); // #215
 
         try
         {
@@ -334,6 +335,9 @@ internal static class ChatSession
 
     private static readonly ChatAudience Audience = new();
     private static long _audienceAt;
+
+    /// <summary>#215: this member of the room has the Lounge (now, or seen with it before: see <see cref="ChatAudience"/>).</summary>
+    public static bool HasLounge(ulong lobby, ulong id) => Audience.Has(lobby, id) || ChatSteam.HasLounge(lobby, id);
 
     /// <summary>
     /// #163: players without the Lounge can be in the room and never see its chat, so a note in the Room tab says who,
@@ -462,31 +466,42 @@ internal static class ChatSession
             }
         }
 
+        // #215: whom it calls, on the line as it was sent: a name Steam's filter hides, or one with an emoji in it when
+        // emoji are left out, is still that person's. The color, the highlight, the sound and the badge all go by this.
+        IReadOnlyList<NameSpan> named = ChatNames.Named(line.Text, () => ChatPeople.Everyone(channel));
+        bool mention = !mine && ChatPeople.Everyone(channel).Where(p => p.Me).Any(p =>
+            ChatNames.Mentions(line.Text, p.Name, () => ChatPeople.Everyone(channel).Where(o => !o.Me).Select(o => o.Name)));
+
         string text = line.Text;
         bool filtered = false;
         if (s.Filter)
         {
             (string? f, int replaced) = ChatSteam.Filter(sender, text, LoungeText.Language);
             (text, filtered) = ChatText.AfterFilter(text, f, replaced);
+            named = ChatNames.Moved(named, line.Text, text) ?? ChatNames.Named(text, () => ChatPeople.Everyone(channel));
         }
         if (s.Emoji == ChatEmoji.Remove)
         {
-            text = ChatText.StripEmoji(text);
+            string whole = text;
+            text = ChatText.StripEmoji(whole);
             if (text.Length == 0) return;
+            named = ChatNames.Moved(named, whole, text) ?? Array.Empty<NameSpan>();
         }
 
-        bool mention = !mine && ChatText.Mentions(text, ChatSteam.Name(me));
-        ulong host = channel.Kind switch
-        {
-            ChatChannelKind.Room => ChatSteam.Owner(channel.Lobby),
-            ChatChannelKind.Ask => channel.IAmHost ? me : channel.RoomHost,
-            _ => 0, // the chat room has no host: whoever made it owns the Steam lobby, nothing more
-        };
+        ulong host = HostOf(channel);
         ChatEntry entry = channel.Log.Add(ChatEntryKind.Message, sender, name, text, NowMs, DateTime.Now, folded: !IsReading(channel),
-            mine: mine, mentioned: mention, filtered: filtered, host: host != 0 && sender == host, friend: !mine && ChatSteam.IsFriend(sender));
+            mine: mine, mentioned: mention, filtered: filtered, host: host != 0 && sender == host, friend: !mine && ChatSteam.IsFriend(sender), named: named);
         LoungeLog.Info($"chat ({channel.Kind}): line from {sender}{(mine ? " (me)" : "")}, {TextSanitizer.TextLength(text)} chars{(filtered ? ", filtered" : "")}");
         Raise(channel, entry);
     }
+
+    /// <summary>Whose name gets the ★ in <paramref name="channel"/>; 0 = nobody's.</summary>
+    public static ulong HostOf(ChatChannel channel) => channel.Kind switch
+    {
+        ChatChannelKind.Room => ChatSteam.Owner(channel.Lobby),
+        ChatChannelKind.Ask => channel.IAmHost ? ChatSteam.Me : channel.RoomHost,
+        _ => 0, // the chat room has no host: whoever made it owns the Steam lobby, nothing more
+    };
 
     /// <summary>The window is open on <paramref name="channel"/>: its lines are being read.</summary>
     private static bool IsReading(ChatChannel channel) => IsOpen && ReferenceEquals(Current, channel);
