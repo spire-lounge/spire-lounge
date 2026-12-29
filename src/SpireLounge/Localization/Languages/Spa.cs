@@ -251,6 +251,7 @@ internal static class Spa
         ["POPUP.save"] = "Antes: continuar o abandonar · menú Multijugador",
         ["POPUP.steam.title"] = "Sin Steam",
         ["POPUP.steam"] = "Inicia el juego desde Steam",
+        ["POPUP.open"] = "No se pudo abrir · reinicia el juego", // #222
         // Hosting settings: the button on the lobby screen and its window
         ["HOST.button"] = "Ajustes de sala",
         ["HOST.window"] = "Ajustes de sala",

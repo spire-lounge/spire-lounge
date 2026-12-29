@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Linq;
 using Godot;
 using SpireLounge.Core;
@@ -12,7 +11,7 @@ namespace SpireLounge.UI;
 /// </summary>
 internal static class LoungeIcons
 {
-    private static readonly Dictionary<string, Texture2D?> Cache = new(StringComparer.Ordinal);
+    private static readonly LiveCache<string, Texture2D> Cache = new(GodotObject.IsInstanceValid, StringComparer.Ordinal); // #222
     private static string? _tickPath;
 
     /// <summary>#160: the beta moved it, so the first of its places this game has (looked up once).</summary>
@@ -21,9 +20,10 @@ internal static class LoungeIcons
     public static Texture2D? Friend => Load(GameAssets.Friend);
     public static Texture2D? Recent => Load(GameAssets.Clock);
 
-    private static Texture2D? Load(string path)
+    private static Texture2D? Load(string path) => Cache.Get(path, LoadNow);
+
+    private static Texture2D? LoadNow(string path)
     {
-        if (Cache.TryGetValue(path, out Texture2D? cached)) return cached;
         Texture2D? tex = null;
         try
         {
@@ -34,7 +34,6 @@ internal static class LoungeIcons
             LoungeLog.Warn($"icon {path} not available: {e.Message}");
         }
         if (tex == null) LoungeLog.Warn($"icon {path} not found; shown as text only");
-        Cache[path] = tex;
         return tex;
     }
 }

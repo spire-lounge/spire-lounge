@@ -250,6 +250,7 @@ internal static class Tha
         ["POPUP.save"] = "เล่นต่อหรือละทิ้งก่อน · เมนูโหมดหลายคน",
         ["POPUP.steam.title"] = "ไม่มี Steam",
         ["POPUP.steam"] = "เปิดเกมผ่าน Steam",
+        ["POPUP.open"] = "เปิดไม่ได้ · รีสตาร์ทเกม", // #222
         // Hosting settings: the button on the lobby screen and its window
         ["HOST.button"] = "ตั้งค่าห้อง",
         ["HOST.window"] = "ตั้งค่าห้อง",

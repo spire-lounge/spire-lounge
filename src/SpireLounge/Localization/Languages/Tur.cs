@@ -262,6 +262,7 @@ internal static class Tur
         ["POPUP.save"] = "Önce devam et veya sonlandır · Çok Oyunculu menüsü",
         ["POPUP.steam.title"] = "Steam yok",
         ["POPUP.steam"] = "Oyunu Steam'den başlat",
+        ["POPUP.open"] = "Açılamadı · oyunu yeniden başlat", // #222
 
         // Hosting settings: the button on the lobby screen and its window
         ["HOST.button"] = "Oda Ayarları",

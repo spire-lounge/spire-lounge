@@ -251,6 +251,7 @@ internal static class Deu
         ["POPUP.save"] = "Erst fortsetzen oder aufgeben · Mehrspieler-Menü",
         ["POPUP.steam.title"] = "Kein Steam",
         ["POPUP.steam"] = "Spiel über Steam starten",
+        ["POPUP.open"] = "Öffnen fehlgeschlagen · Spiel neu starten", // #222
         // Hosting settings: the button on the lobby screen and its window
         ["HOST.button"] = "Host-Einstellungen",
         ["HOST.window"] = "Host-Einstellungen",

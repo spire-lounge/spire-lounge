@@ -250,6 +250,7 @@ internal static class Pol
         ["POPUP.save"] = "Najpierw kontynuuj lub porzuć · menu trybu wieloosobowego",
         ["POPUP.steam.title"] = "Brak Steam",
         ["POPUP.steam"] = "Uruchom grę przez Steam",
+        ["POPUP.open"] = "Nie udało się otworzyć · uruchom grę ponownie", // #222
         // Hosting settings: the button on the lobby screen and its window
         ["HOST.button"] = "Ustawienia hosta",
         ["HOST.window"] = "Ustawienia hosta",

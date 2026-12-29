@@ -250,6 +250,7 @@ internal static class Ind
         ["POPUP.save"] = "Lanjutkan atau tinggalkan dulu · menu Multi Pemain",
         ["POPUP.steam.title"] = "Tanpa Steam",
         ["POPUP.steam"] = "Jalankan game dari Steam",
+        ["POPUP.open"] = "Gagal dibuka · restart game", // #222
         // Hosting settings: the button on the lobby screen and its window
         ["HOST.button"] = "Pengaturan Host",
         ["HOST.window"] = "Pengaturan Host",

@@ -465,7 +465,17 @@ internal static class UiKit
     {
         try
         {
-            if (MegaCrit.Sts2.Core.Nodes.CommonUi.NModalContainer.Instance is not { } modals) return;
+            if (MegaCrit.Sts2.Core.Nodes.CommonUi.NModalContainer.Instance is not { } modals)
+            {
+                LoungeLog.Warn("popup not shown, the game has no place for it: " + title);
+                return;
+            }
+            // The game shows one dialog at a time and drops a second one (#222): the log has the words then.
+            if (modals.OpenModal is { } other)
+            {
+                LoungeLog.Warn($"popup not shown, {other.GetType().Name} is open: {title}");
+                return;
+            }
             if (MegaCrit.Sts2.Core.Nodes.CommonUi.NErrorPopup.Create(title, body, false) is { } popup) modals.Add(popup);
         }
         catch (Exception e)

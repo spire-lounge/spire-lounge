@@ -17,7 +17,7 @@ namespace SpireLounge;
 [ModInitializer(nameof(Initialize))]
 public static class LoungeMod
 {
-    public const string Version = "1.3.0";
+    public const string Version = "1.3.1";
 
     private static Harmony? _harmony;
 

@@ -644,13 +644,10 @@ internal sealed class NLoungeSubmenu : NSubmenu
     /// </summary>
     public void HostForTheWaiting()
     {
-        if (!IsVisibleInTree() || _setup != null || !_owner.CanHostRoom()) return;
-        if (WaitSession.Request is { FromList: false } r)
-        {
-            (RoomSetup preset, string note) = HostingPreset(r.Conditions);
-            OpenSetup(preset, note);
-        }
-        else OpenSetup(new RoomSetup(RoomVisibility.Lounge, "", null));
+        LoungeLog.Info("host a room pressed, for the people who wait");
+        if (IsVisibleInTree() && !MayHost()) return; // not on screen, or open already: OpenSetup says so (#222)
+        if (WaitSession.Request is { FromList: false } r) OpenSetup(() => HostingPreset(r.Conditions));
+        else OpenSetup(() => (new RoomSetup(RoomVisibility.Lounge, "", null), null));
     }
 
     private void OnWaitChanged()
@@ -1792,11 +1789,15 @@ internal sealed class NLoungeSubmenu : NSubmenu
             _lastFocusedControl = null;
             ActiveScreenContext.Instance.Update();
             ActiveScreenContext.Instance.FocusOnDefaultControl();
+            if (QuickJoinPanel.PretendBroken) throw new InvalidOperationException("the autotest kit's stand-in for a window that can't open");
             LoungeLog.Info("quick join opened");
         }
         catch (Exception e)
         {
             LoungeLog.Error("could not open quick join: " + e);
+            QuickJoinPanel? half = _quickPanel;
+            _quickPanel = null;
+            OpenFailed(half?.Root, half == null ? null : half.Deactivate, _quickButton, "LIST.quick"); // #222
         }
     }
 
@@ -1895,11 +1896,13 @@ internal sealed class NLoungeSubmenu : NSubmenu
     private void HostLikeThis(MatchConditions conditions)
     {
         if (!IsVisibleInTree() || _quickPanel == null) return;
-        if (!_owner.CanHostRoom()) return;
-        (RoomSetup preset, string note) = HostingPreset(conditions);
-        LoungeLog.Info($"quick join: host a room with the conditions ({preset.Mode?.ToString() ?? "mode to choose"}, ascension {preset.Ascension?.ToString() ?? "as last"}, {(preset.Rule != null ? "one character" : "no rule")})");
-        CloseQuickJoin(restoreFocus: false);
-        OpenSetup(preset, note);
+        if (!MayHost()) return;
+        OpenSetup(() => // closes this window first, like every other
+        {
+            (RoomSetup preset, string? note) = HostingPreset(conditions);
+            LoungeLog.Info($"quick join: host a room with the conditions ({preset.Mode?.ToString() ?? "mode to choose"}, ascension {preset.Ascension?.ToString() ?? "as last"}, {(preset.Rule != null ? "one character" : "no rule")})");
+            return (preset, note);
+        });
     }
 
     /// <summary>
@@ -1907,7 +1910,7 @@ internal sealed class NLoungeSubmenu : NSubmenu
     /// an ascension range → the player's last ascension moved into it; "one character" → the first ticked character's
     /// rule. Everything else is as [Host a Room] has it (Lounge public, random matching on).
     /// </summary>
-    private static (RoomSetup Preset, string Note) HostingPreset(MatchConditions c)
+    private static (RoomSetup Preset, string? Note) HostingPreset(MatchConditions c)
     {
         int top = LobbyAscension.Unlocked();
         int preferred = LobbyAscension.Preferred();
@@ -1934,7 +1937,8 @@ internal sealed class NLoungeSubmenu : NSubmenu
     {
         try
         {
-            if (!_owner.CanHostRoom()) return;
+            LoungeLog.Info("host a room pressed"); // #222: every way on from here leaves a line, so a report's log tells them apart
+            if (!MayHost()) return;
             Later(() => OpenSetup());
         }
         catch (Exception e)
@@ -1943,14 +1947,44 @@ internal sealed class NLoungeSubmenu : NSubmenu
         }
     }
 
-    /// <param name="preset">From quick-join conditions (#25): the rule, mode and ascension the room starts with.</param>
-    private void OpenSetup(RoomSetup? preset = null, string? presetNote = null)
+    /// <summary><see cref="LoungeMenu.CanHostRoom"/>; a failure there is told on screen too, like a window that can't open (#222).</summary>
+    private bool MayHost()
     {
         try
         {
-            if (_setup != null || !IsVisibleInTree()) return;
+            return _owner.CanHostRoom();
+        }
+        catch (Exception e)
+        {
+            LoungeLog.Error("host a room failed: " + e);
+            UiKit.Popup(LoungeText.Get("LIST.create"), LoungeText.Get("POPUP.open"));
+            return false;
+        }
+    }
+
+    /// <param name="from">From quick-join conditions (#25): the rule, mode and ascension the room starts with. Worked out in here, so a failure there is told like any other (#222).</param>
+    private void OpenSetup(Func<(RoomSetup Preset, string? Note)>? from = null)
+    {
+        if (!IsVisibleInTree())
+        {
+            LoungeLog.Warn("room setup not opened: the Lounge is not on screen");
+            return;
+        }
+        if (_setup is { } open)
+        {
+            if (GodotObject.IsInstanceValid(open.Root) && open.Root.IsVisibleInTree())
+            {
+                LoungeLog.Info("room setup not opened: it is already open");
+                return;
+            }
+            LoungeLog.Warn("room setup: one from before was still kept but not on screen; opening a new one"); // #222: CloseWindows drops it
+        }
+        var root = new Control();
+        try
+        {
             CloseWindows(); // the settings too: the notice's [Host a Room] can be pressed over them (#199)
-            _setup = new RoomSetupPanel(OnSetupNext, () => CloseSetup(restoreFocus: true), preset, presetNote);
+            (RoomSetup? preset, string? presetNote) = from != null ? from() : (null, null);
+            _setup = new RoomSetupPanel(root, OnSetupNext, () => CloseSetup(restoreFocus: true), preset, presetNote);
             SetListVisible(false);
             AddChild(_setup.Root);
             MoveChild(_loadingOverlay, -1);
@@ -1958,12 +1992,50 @@ internal sealed class NLoungeSubmenu : NSubmenu
             _lastFocusedControl = null;
             ActiveScreenContext.Instance.Update();
             ActiveScreenContext.Instance.FocusOnDefaultControl();
+            if (RoomSetupPanel.PretendFails == RoomSetupPanel.PretendFailure.Shown) throw new InvalidOperationException("the autotest kit's stand-in for a window that can't open");
             LoungeLog.Info("room setup opened");
         }
         catch (Exception e)
         {
             LoungeLog.Error("could not open the room setup: " + e);
+            RoomSetupPanel? half = _setup;
+            _setup = null;
+            OpenFailed(root, half == null ? null : half.Deactivate, _createButton, "LIST.create");
         }
+    }
+
+    /// <summary>
+    /// #222: a window that takes the list's place failed while it opened. Only the log said so, and the button looked dead.
+    /// What was built goes away, the list comes back with the focus on <paramref name="button"/>, and a popup with the
+    /// button's own words (<paramref name="titleKey"/>) says that it didn't open.
+    /// </summary>
+    private void OpenFailed(Control? root, Action? deactivate, Control button, string titleKey)
+    {
+        try
+        {
+            deactivate?.Invoke();
+        }
+        catch (Exception e)
+        {
+            LoungeLog.Warn("closing a window that didn't open: " + e.Message);
+        }
+        try
+        {
+            if (root != null && GodotObject.IsInstanceValid(root))
+            {
+                root.GetParent()?.RemoveChild(root);
+                root.QueueFree();
+            }
+            SetListVisible(true);
+            _lastFocusedControl = button;
+            ActiveScreenContext.Instance.Update();
+            ActiveScreenContext.Instance.FocusOnDefaultControl();
+        }
+        catch (Exception e)
+        {
+            LoungeLog.Error("could not go back to the list: " + e);
+        }
+        UiKit.Popup(LoungeText.Get(titleKey), LoungeText.Get("POPUP.open"));
     }
 
     /// <summary>[Next]: the game's mode choice, whose lobby starts with this setup. The panel stays behind it.</summary>

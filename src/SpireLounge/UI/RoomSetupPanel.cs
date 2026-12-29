@@ -68,12 +68,19 @@ internal sealed class RoomSetupPanel
     private readonly RoomSetup? _preset;
     private string? _customTitle = HostSession.RememberedTitle();
 
+    /// <summary>Where the autotest kit makes the window fail (#222, <c>pretend setupFails</c>): never outside a test run.</summary>
+    internal enum PretendFailure { None, Building, Shown }
+
+    /// <summary><see cref="PretendFailure.Building"/>: almost built, not on screen yet. <see cref="PretendFailure.Shown"/>: on screen, the list hidden, the focus in it.</summary>
+    internal static PretendFailure PretendFails { get; set; }
+
+    /// <param name="root">An empty control to build in: the caller frees it if this fails halfway (#222).</param>
     /// <param name="preset">
     /// "Host a room with these conditions" from [Quick Join] (#25): the character rule to start with, and the mode and
     /// ascension the room opens at. <paramref name="presetNote"/> says so in place of the mods note. One without any of
     /// them is a room for the people who wait (#199). Either way the last room (#205) is neither used nor replaced.
     /// </param>
-    public RoomSetupPanel(Action<RoomSetup> onNext, Action onCancel, RoomSetup? preset = null, string? presetNote = null)
+    public RoomSetupPanel(Control root, Action<RoomSetup> onNext, Action onCancel, RoomSetup? preset = null, string? presetNote = null)
     {
         _onNext = onNext;
         _preset = preset;
@@ -89,7 +96,9 @@ internal sealed class RoomSetupPanel
         _randomMatchValue = start.RandomMatch;
         _roomChatValue = start.RoomChat;
 
-        Root = new Control { Name = "SpireLoungeRoomSetup", MouseFilter = Control.MouseFilterEnum.Stop };
+        Root = root;
+        Root.Name = "SpireLoungeRoomSetup";
+        Root.MouseFilter = Control.MouseFilterEnum.Stop;
         Root.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
 
         NinePatchRect panel = UiKit.Panel(UiKit.PanelTint);
@@ -246,6 +255,7 @@ internal sealed class RoomSetupPanel
             _back.Connect(NClickableControl.SignalName.Released, Callable.From<NButton>(_ => Later(onCancel)));
             Root.AddChild(_back);
         }
+        if (PretendFails == PretendFailure.Building) throw new InvalidOperationException("the autotest kit's stand-in for a window that can't open");
 
         ShowVisibility();
         ShowReset();
@@ -279,7 +289,7 @@ internal sealed class RoomSetupPanel
     public void Deactivate()
     {
         if (GodotObject.IsInstanceValid(_titleEdit) && _titleEdit.HasFocus()) CommitTitle(_titleEdit.Text);
-        _back?.Disable();
+        if (GodotObject.IsInstanceValid(_back)) _back!.Disable(); // #222: the window may be gone already, and a dead node throws
     }
 
     /// <summary>The setup as chosen now.</summary>

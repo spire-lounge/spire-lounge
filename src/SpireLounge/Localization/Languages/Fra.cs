@@ -250,6 +250,7 @@ internal static class Fra
         ["POPUP.save"] = "Reprendre ou abandonner d'abord · menu Multijoueur",
         ["POPUP.steam.title"] = "Pas de Steam",
         ["POPUP.steam"] = "Lancer le jeu depuis Steam",
+        ["POPUP.open"] = "Ouverture impossible · redémarrer le jeu", // #222
         // Hosting settings: the button on the lobby screen and its window
         ["HOST.button"] = "Paramètres d'hôte",
         ["HOST.window"] = "Paramètres d'hôte",

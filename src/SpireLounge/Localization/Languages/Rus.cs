@@ -262,6 +262,7 @@ internal static class Rus
         ["POPUP.save"] = "Сначала продолжить или бросить · меню совместной игры",
         ["POPUP.steam.title"] = "Нет Steam",
         ["POPUP.steam"] = "Запустите игру из Steam",
+        ["POPUP.open"] = "Не удалось открыть · перезапустите игру", // #222
 
         // Hosting settings: the button on the lobby screen and its window
         ["HOST.button"] = "Настройки хоста",

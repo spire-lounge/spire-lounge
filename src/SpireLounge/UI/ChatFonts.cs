@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using Godot;
 using MegaCrit.Sts2.Core.Localization.Fonts;
 using SpireLounge.Core.Chat;
@@ -22,12 +21,12 @@ internal static class ChatFonts
     private const string Italic = GameAssets.BitterItalic;
     private const string Mono = GameAssets.SourceCodePro;
 
-    private static readonly Dictionary<(ChatFont, string), Font?> Cache = new();
+    private static readonly LiveCache<(ChatFont, string), Font> Cache = new(GodotObject.IsInstanceValid); // #222
 
-    public static Font? For(ChatFont font)
+    public static Font? For(ChatFont font) => Cache.Get((font, LoungeText.Language), key => MakeOrPlain(key.Item1, key.Item2));
+
+    private static Font? MakeOrPlain(ChatFont font, string language)
     {
-        string language = LoungeText.Language;
-        if (Cache.TryGetValue((font, language), out Font? cached)) return cached;
         Font? made = null;
         try
         {
@@ -37,9 +36,7 @@ internal static class ChatFonts
         {
             LoungeLog.Warn($"chat font {font} not available: {e.Message}");
         }
-        made ??= Load(KreonRegular);
-        Cache[(font, language)] = made;
-        return made;
+        return made ?? Load(KreonRegular);
     }
 
     private static Font? Make(ChatFont font, string language)

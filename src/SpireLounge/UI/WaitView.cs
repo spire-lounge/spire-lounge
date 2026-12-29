@@ -460,7 +460,11 @@ internal sealed class WaitView
     /// <summary>[Host a Room]: the Lounge's own room setup. The wait goes on until there is a room.</summary>
     private static void Host()
     {
-        if (LoungeMenu.OpenLounge() is not { } lounge) return;
+        if (LoungeMenu.OpenLounge() is not { } lounge)
+        {
+            LoungeLog.Info("waiting: host a room, not now: a run, a lobby or a dialog comes first"); // #222
+            return;
+        }
         WaitSession.DismissNotice();
         lounge.HostForTheWaiting();
     }

@@ -250,6 +250,7 @@ internal static class Zht
         ["POPUP.save"] = "先繼續或放棄 · 多人遊戲選單",
         ["POPUP.steam.title"] = "Steam 無法使用",
         ["POPUP.steam"] = "需從 Steam 啟動遊戲",
+        ["POPUP.open"] = "無法開啟 · 需重新啟動遊戲", // #222
         // Hosting settings: the button on the lobby screen and its window
         ["HOST.button"] = "房間設定",
         ["HOST.window"] = "房間設定",

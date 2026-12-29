@@ -251,6 +251,7 @@ internal static class Ptb
         ["POPUP.save"] = "Continue ou abandone antes · menu Multijogador",
         ["POPUP.steam.title"] = "Sem Steam",
         ["POPUP.steam"] = "Abra o jogo pela Steam",
+        ["POPUP.open"] = "Não abriu · reinicie o jogo", // #222
         // Hosting settings: the button on the lobby screen and its window
         ["HOST.button"] = "Configurações da Sala",
         ["HOST.window"] = "Configurações da Sala",

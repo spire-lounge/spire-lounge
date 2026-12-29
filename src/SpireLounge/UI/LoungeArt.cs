@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using Godot;
+using SpireLounge.Core;
 using SpireLounge.Game;
 
 namespace SpireLounge.UI;
@@ -25,8 +26,8 @@ internal static class LoungeArt
 
     private static readonly Embedded FramedArt = new(ButtonResource);
     private static readonly Embedded PortraitArt = new(PortraitResource);
-    private static Texture2D? _join;
-    private static bool _joinLoaded;
+    private static readonly LiveCache<string, Texture2D> JoinArt = new(GodotObject.IsInstanceValid, StringComparer.Ordinal); // #222: it is the game's, which may dispose it
+    private static Texture2D? _join; // the last one handed out, for Which
 
     /// <summary>Set by the autotest kit (#60, <c>art</c>) to compare candidate pictures in the real menu. Null = ours.</summary>
     public static Texture2D? Override { get; private set; }
@@ -53,7 +54,7 @@ internal static class LoungeArt
         if (Override != null && ReferenceEquals(texture, Override)) return "override";
         if (FramedArt.Loaded && ReferenceEquals(texture, FramedArt.Texture)) return "framed";
         if (PortraitArt.Loaded && ReferenceEquals(texture, PortraitArt.Texture)) return "portrait";
-        if (_joinLoaded && ReferenceEquals(texture, _join)) return "join";
+        if (ReferenceEquals(texture, _join)) return "join";
         return "other";
     }
 
@@ -85,20 +86,18 @@ internal static class LoungeArt
         return n;
     }
 
-    private static Texture2D? Join()
+    private static Texture2D? Join() => _join = JoinArt.Get(UiKit.JoinIcon, path =>
     {
-        if (_joinLoaded) return _join;
-        _joinLoaded = true;
         try
         {
-            _join = ResourceLoader.Exists(UiKit.JoinIcon) ? ResourceLoader.Load<Texture2D>(UiKit.JoinIcon) : null;
+            return ResourceLoader.Exists(path) ? ResourceLoader.Load<Texture2D>(path) : null;
         }
         catch (Exception e)
         {
-            LoungeLog.Warn($"picture {UiKit.JoinIcon} failed: {e.Message}");
+            LoungeLog.Warn($"picture {path} failed: {e.Message}");
+            return null;
         }
-        return _join;
-    }
+    });
 
     /// <summary>One embedded PNG, decoded once on first use.</summary>
     private sealed class Embedded

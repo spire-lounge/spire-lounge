@@ -390,7 +390,13 @@ internal sealed class QuickJoinPanel
     }
 
     /// <summary>Releases Esc / B: another screen is on top, or the panel is going away.</summary>
-    public void Deactivate() => _back?.Disable();
+    public void Deactivate()
+    {
+        if (GodotObject.IsInstanceValid(_back)) _back!.Disable(); // #222: as the room setup's
+    }
+
+    /// <summary>Set by the autotest kit (#222, <c>pretend quickFails</c>): [Quick Join]'s window fails once it is on screen. False outside a test run.</summary>
+    internal static bool PretendBroken { get; set; }
 
     /// <summary>[Find], also from the controller's X.</summary>
     public void Find()

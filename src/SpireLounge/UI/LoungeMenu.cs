@@ -339,6 +339,7 @@ internal sealed class LoungeMenu
     public bool CanHostRoom()
     {
         if (!MegaCrit.Sts2.Core.Saves.SaveManager.Instance.HasMultiplayerRunSave) return true;
+        LoungeLog.Info("host a room: a multiplayer run is saved; back to the multiplayer menu");
         UiKit.Popup(Localization.LoungeText.Get("POPUP.save.title"), Localization.LoungeText.Get("POPUP.save"));
         if (_stack.Peek() == _screen) _stack.Pop();
         return false;

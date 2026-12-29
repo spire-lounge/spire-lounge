@@ -250,6 +250,7 @@ internal static class Ita
         ["POPUP.save"] = "Prima continua o abbandona · menu Multigiocatore",
         ["POPUP.steam.title"] = "Steam assente",
         ["POPUP.steam"] = "Avvia il gioco da Steam",
+        ["POPUP.open"] = "Apertura non riuscita · riavvia il gioco", // #222
         // Hosting settings: the button on the lobby screen and its window
         ["HOST.button"] = "Impostazioni host",
         ["HOST.window"] = "Impostazioni host",

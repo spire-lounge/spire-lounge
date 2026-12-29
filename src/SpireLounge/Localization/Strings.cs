@@ -274,6 +274,7 @@ internal static class Strings
         ["POPUP.save"] = "Continue or abandon first · Multiplayer menu",
         ["POPUP.steam.title"] = "No Steam",
         ["POPUP.steam"] = "Start the game from Steam",
+        ["POPUP.open"] = "Didn't open · restart the game", // #222
 
         // Hosting settings: the button on the lobby screen and its window
         ["HOST.button"] = "Hosting Settings",
@@ -648,6 +649,7 @@ internal static class Strings
                 ["POPUP.save"] = "먼저 이어하기 또는 포기 · 멀티플레이 메뉴",
                 ["POPUP.steam.title"] = "Steam 연결 없음",
                 ["POPUP.steam"] = "Steam에서 게임 실행 필요",
+                ["POPUP.open"] = "열리지 않음 · 게임 재시작 필요", // #222
 
                 ["HOST.button"] = "호스팅 설정",
                 ["HOST.window"] = "호스팅 설정",
@@ -1013,6 +1015,7 @@ internal static class Strings
                 ["POPUP.save"] = "先继续或放弃 · 多人游戏菜单",
                 ["POPUP.steam.title"] = "Steam 不可用",
                 ["POPUP.steam"] = "需从 Steam 启动游戏",
+                ["POPUP.open"] = "无法打开 · 需要重启游戏", // #222
 
                 ["HOST.button"] = "房间设置",
                 ["HOST.window"] = "房间设置",
@@ -1378,6 +1381,7 @@ internal static class Strings
                 ["POPUP.save"] = "先に続きか放棄 · マルチプレイメニュー",
                 ["POPUP.steam.title"] = "Steam 未接続",
                 ["POPUP.steam"] = "Steam からゲームを起動",
+                ["POPUP.open"] = "開けない · ゲームの再起動が必要", // #222
 
                 ["HOST.button"] = "ホスト設定",
                 ["HOST.window"] = "ホスト設定",
